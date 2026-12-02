@@ -141,6 +141,7 @@ namespace MessengerBubble
         public bool FirstLaunchDone { get; set; }
         public bool PeekAnimation { get; set; } = true;
         public bool GenieAnimation { get; set; } = true;
+        public double TextZoom { get; set; } = 1.0;
     }
 
     static class Store
@@ -456,6 +457,7 @@ namespace MessengerBubble
         public Image? Custom;
         public event Action? Changed;
         public event Action? Persist;
+        public event Action<double>? ZoomChanged;
         public event Action<ServiceTab, string, string>? Notify;
         bool ready;
 
@@ -565,11 +567,10 @@ namespace MessengerBubble
             };
             Web.ZoomFactorChanged += (s, e) =>
             {
-                if (!ready) return;
-                S.Zoom = Web.ZoomFactor;
-                Persist?.Invoke();
+                if (!ready || Math.Abs(Web.ZoomFactor - Store.S.TextZoom) < 0.001) return;
+                ZoomChanged?.Invoke(Web.ZoomFactor);
             };
-            if (S.Zoom is double z) Web.ZoomFactor = z;
+            Web.ZoomFactor = Store.S.TextZoom > 0 ? Store.S.TextZoom : 1.0;
             ready = true;
             Load();
         }
@@ -1317,6 +1318,7 @@ namespace MessengerBubble
             var t = new ServiceTab(s);
             t.Changed += () => panel.BeginInvoke(new Action(RefreshBadges));
             t.Persist += () => panel.BeginInvoke(new Action(SaveSoon));
+            t.ZoomChanged += z => panel.BeginInvoke(new Action(() => SetTextZoom(z)));
             t.Notify += (tab, title, body) => panel.BeginInvoke(new Action(() => HandleNotify(tab, title, body)));
             tabs.Add(t);
             panel.Content.Controls.Add(t.Web);
@@ -1334,6 +1336,8 @@ namespace MessengerBubble
         void SetupPanel()
         {
             pinBtn = new GlyphButton("", "Закрепить окно: не прятать при клике мимо", tips);
+            var textBtn = new GlyphButton("\uE8D2", "Размер текста в мессенджерах", tips);
+            textBtn.Click += (s, e) => { var m = Menu(); m.Items.AddRange(TextSizeItems()); m.Show(textBtn, new Point(0, textBtn.Height)); };
             var more = new GlyphButton("", "Меню и настройки", tips);
             var reload = new GlyphButton("", "Обновить страницу (Ctrl+R)", tips);
             var add = new GlyphButton("", "Добавить мессенджер", tips);
@@ -1342,6 +1346,7 @@ namespace MessengerBubble
             reload.Click += (s, e) => Current?.Reload();
             add.Click += (s, e) => AddMenu().Show(add, new Point(0, add.Height));
             panel.Tools.Controls.Add(more);
+            panel.Tools.Controls.Add(textBtn);
             panel.Tools.Controls.Add(pinBtn);
             panel.Tools.Controls.Add(reload);
             panel.Bar.Controls.Add(add);
@@ -1841,6 +1846,35 @@ namespace MessengerBubble
             foreach (var id in peeks.Keys.ToList()) HidePeek(id);
         }
 
+        // ----- Размер текста: один для всех мессенджеров -----
+
+        static readonly (string Name, double Zoom)[] TextSizes =
+        {
+            ("Очень мелкий", 0.75), ("Мелкий", 0.85), ("Обычный", 1.0), ("Средний", 1.15),
+            ("Крупный", 1.3), ("Очень крупный", 1.5), ("Огромный", 1.75),
+        };
+
+        void SetTextZoom(double z)
+        {
+            z = Math.Clamp(z, 0.5, 2.5);
+            St.TextZoom = z;
+            foreach (var t in tabs)
+            {
+                try { if (Math.Abs(t.Web.ZoomFactor - z) > 0.001) t.Web.ZoomFactor = z; } catch { }
+            }
+            SaveSoon();
+        }
+
+        ToolStripItem[] TextSizeItems()
+        {
+            var list = new List<ToolStripItem>();
+            foreach (var (n, z) in TextSizes)
+                list.Add(Item($"{n}  {(int)Math.Round(z * 100)}%", () => SetTextZoom(z), null, Math.Abs(St.TextZoom - z) < 0.01));
+            list.Add(new ToolStripSeparator());
+            list.Add(new ToolStripMenuItem("Быстро: Ctrl + колёсико мыши или Ctrl+ и Ctrl-") { Enabled = false });
+            return list.ToArray();
+        }
+
         // ----- Диалоги -----
 
         DialogResult Ask(string text, string yes)
@@ -2010,6 +2044,10 @@ namespace MessengerBubble
             m.Items.Add(Item("Показывать, кому пришло сообщение", () => { St.PeekAnimation = !St.PeekAnimation; Store.Save(); if (!St.PeekAnimation) HideAllPeeks(); }, null, St.PeekAnimation));
             m.Items.Add(Item("Запускать при входе в Windows", () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
             m.Items.Add(Item("Показывать плавающую кнопку", ToggleBubble, null, St.ShowBubble));
+
+            var textSize = new ToolStripMenuItem("Размер текста в мессенджерах");
+            textSize.DropDownItems.AddRange(TextSizeItems());
+            m.Items.Add(textSize);
 
             var look = new ToolStripMenuItem("Вид кнопки");
             var colors = new ToolStripMenuItem("Цвет");
