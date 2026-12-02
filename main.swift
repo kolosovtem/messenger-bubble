@@ -529,6 +529,7 @@ final class BubbleView: NSView {
     var onClick: (() -> Void)?
     var onRightClick: ((NSEvent) -> Void)?
     var onDragEnd: (() -> Void)?
+    var onDragStart: (() -> Void)?
     private var startMouse = NSPoint.zero
     private var startOrigin = NSPoint.zero
     private var dragging = false
@@ -604,6 +605,7 @@ final class BubbleView: NSView {
         let dx = p.x - startMouse.x
         let dy = p.y - startMouse.y
         if !dragging && hypot(dx, dy) < 4 { return }
+        if !dragging { onDragStart?() }
         dragging = true
         window?.setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
     }
@@ -614,6 +616,56 @@ final class BubbleView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) { onRightClick?(event) }
+}
+
+// MARK: - Всплывающая иконка мессенджера
+
+final class PeekWindow: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+final class PeekView: NSView {
+    var image: NSImage? { didSet { needsDisplay = true } }
+    var count = 0 { didSet { needsDisplay = true } }
+    var onClick: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let inset = bounds.width * 0.12
+        let c = bounds.insetBy(dx: inset, dy: inset)
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: c).fill()
+        if let img = image {
+            NSGraphicsContext.saveGraphicsState()
+            let inner = c.insetBy(dx: c.width * 0.07, dy: c.width * 0.07)
+            NSBezierPath(ovalIn: inner).addClip()
+            img.draw(in: inner)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if count > 0 {
+            let text = count > 99 ? "99+" : "\(count)"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: bounds.width * 0.2, weight: .bold),
+                .foregroundColor: NSColor.white,
+            ]
+            let ts = (text as NSString).size(withAttributes: attrs)
+            let h = bounds.width * 0.32
+            let w = max(h, ts.width + h * 0.5)
+            let r = NSRect(x: bounds.maxX - w, y: bounds.maxY - h, width: w, height: h)
+            let bp = NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2)
+            NSColor(hex: "#FF3B30").setFill()
+            bp.fill()
+            NSColor.white.setStroke()
+            bp.lineWidth = 1.5
+            bp.stroke()
+            (text as NSString).draw(at: NSPoint(x: r.midX - ts.width / 2, y: r.midY - ts.height / 2), withAttributes: attrs)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { onClick?() }
 }
 
 // MARK: - Окно с мессенджерами
@@ -762,6 +814,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         get { d.object(forKey: "notifications") as? Bool ?? true }
         set { d.set(newValue, forKey: "notifications") }
     }
+    var peekOn: Bool {
+        get { d.object(forKey: "peekAnimation") as? Bool ?? true }
+        set { d.set(newValue, forKey: "peekAnimation") }
+    }
+    var peeks: [String: (win: PeekWindow, view: PeekView, slot: Int, work: DispatchWorkItem?)] = [:]
+    var lastUnread: [String: Int] = [:]
+    let launchTime = Date()
+
     var showBubble: Bool {
         get { d.object(forKey: "showBubble") as? Bool ?? true }
         set { d.set(newValue, forKey: "showBubble") }
@@ -828,6 +888,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             NSMenu.popUpContextMenu(self.buildMenu(), with: e, for: self.bubbleView)
         }
         v.onDragEnd = { [weak self] in self?.snapBubble() }
+        v.onDragStart = { [weak self] in self?.hideAllPeeks() }
         w.contentView = v
         bubbleWindow = w
         bubbleView = v
@@ -999,6 +1060,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     func showPanel() {
+        hideAllPeeks()
         if !panel.isVisible { positionPanel() }
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -1111,6 +1173,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     var currentTab: ServiceTab? { tabs.indices.contains(selected) ? tabs[selected] : nil }
 
     func refreshBadges() {
+        // Число непрочитанных выросло: показываем, у какого мессенджера
+        for t in tabs {
+            let old = lastUnread[t.service.id] ?? 0
+            if t.unread > old && Date().timeIntervalSince(launchTime) > 12 { peek(t) }
+            else if let p = peeks[t.service.id] { p.view.count = t.unread }
+            lastUnread[t.service.id] = t.unread
+        }
         let total = tabs.reduce(0) { $0 + $1.unread }
         bubbleView?.badge = total
         bubbleView?.dot = total == 0 && tabs.contains { $0.hasNew }
@@ -1220,6 +1289,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         tab.hasNew = true
         refreshBadges()
         pulseBubble()
+        peek(tab)
         guard notificationsOn else { return }
         postSystemNotification(title: title.isEmpty ? tab.service.name : title,
                                subtitle: title.isEmpty ? "" : tab.service.name,
@@ -1234,6 +1304,114 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         c.sound = .default
         if let sid = serviceId { c.userInfo = ["sid": sid] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+
+    // Иконка мессенджера «выскакивает» из кнопки
+    func peekTarget(slot: Int, size: CGFloat) -> NSRect {
+        let b = bubbleWindow.frame
+        let center = NSPoint(x: b.midX, y: b.midY)
+        let vf = (bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let base = atan2(vf.midY - center.y, vf.midX - center.x)
+        let k = slot == 0 ? 0 : (slot % 2 == 1 ? (slot + 1) / 2 : -(slot / 2))
+        let angle = base + CGFloat(k) * (.pi / 4.6)
+        let dist = b.width * 0.42 + size * 0.62
+        let p = NSPoint(x: center.x + cos(angle) * dist, y: center.y + sin(angle) * dist)
+        return NSRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)
+    }
+
+    func peek(_ tab: ServiceTab) {
+        guard peekOn, showBubble, bubbleWindow?.isVisible == true else { return }
+        if panel.isVisible && panel.isKeyWindow && currentTab === tab { return }
+        let id = tab.service.id
+        let size: CGFloat = max(44, bubbleSize * 0.8)
+        if let p = peeks[id] {
+            p.view.image = tab.icon(size: 64)
+            p.view.count = tab.unread
+            let f = p.win.frame
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.12
+                p.win.animator().setFrame(f.insetBy(dx: -f.width * 0.12, dy: -f.height * 0.12), display: true)
+            }, completionHandler: {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.14
+                    p.win.animator().setFrame(f, display: true)
+                }
+            })
+            schedulePeekHide(id)
+            return
+        }
+        let used = Set(peeks.values.map { $0.slot })
+        var slot = 0
+        while used.contains(slot) { slot += 1 }
+        let target = peekTarget(slot: slot, size: size)
+        let b = bubbleWindow.frame
+        let start = NSRect(x: b.midX - size * 0.15, y: b.midY - size * 0.15, width: size * 0.3, height: size * 0.3)
+
+        let w = PeekWindow(contentRect: start, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = true
+        w.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 2)
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        w.canHide = false
+        w.isReleasedWhenClosed = false
+        w.alphaValue = 0
+        let v = PeekView(frame: NSRect(origin: .zero, size: start.size))
+        v.autoresizingMask = [.width, .height]
+        v.image = tab.icon(size: 64)
+        v.count = tab.unread
+        v.toolTip = tab.service.name
+        v.onClick = { [weak self, weak tab] in
+            guard let self = self, let tab = tab, let i = self.tabs.firstIndex(where: { $0 === tab }) else { return }
+            self.hidePeek(id)
+            self.select(i, focus: true)
+            self.showPanel()
+        }
+        w.contentView = v
+        w.orderFrontRegardless()
+        peeks[id] = (w, v, slot, nil)
+
+        let over = target.insetBy(dx: -size * 0.1, dy: -size * 0.1)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.22
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            w.animator().setFrame(over, display: true)
+            w.animator().alphaValue = 1
+        }, completionHandler: {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.16
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                w.animator().setFrame(target, display: true)
+            }
+        })
+        schedulePeekHide(id)
+    }
+
+    func schedulePeekHide(_ id: String) {
+        peeks[id]?.work?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.hidePeek(id) }
+        peeks[id]?.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
+
+    func hidePeek(_ id: String) {
+        guard let p = peeks.removeValue(forKey: id) else { return }
+        p.work?.cancel()
+        let b = bubbleWindow.frame
+        let s = p.win.frame.width * 0.3
+        let end = NSRect(x: b.midX - s / 2, y: b.midY - s / 2, width: s, height: s)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.25
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            p.win.animator().setFrame(end, display: true)
+            p.win.animator().alphaValue = 0
+        }, completionHandler: {
+            p.win.orderOut(nil)
+        })
+    }
+
+    func hideAllPeeks() {
+        for id in Array(peeks.keys) { hidePeek(id) }
     }
 
     func pulseBubble() {
@@ -1543,6 +1721,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         notif.state = notificationsOn ? .on : .off
         m.addItem(notif)
 
+        let peekItem = NSMenuItem(title: "Показывать, кому пришло сообщение", action: #selector(togglePeek), keyEquivalent: "")
+        peekItem.target = self
+        peekItem.state = peekOn ? .on : .off
+        m.addItem(peekItem)
+
         let login = NSMenuItem(title: "Запускать при входе в систему", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -1667,6 +1850,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     @objc func removeTabAction(_ s: NSMenuItem) { removeService(s.tag) }
 
     @objc func toggleNotifications() { notificationsOn.toggle() }
+    @objc func togglePeek() { peekOn.toggle(); if !peekOn { hideAllPeeks() } }
 
     @objc func toggleLogin() {
         do {
