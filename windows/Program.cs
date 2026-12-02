@@ -1,0 +1,1700 @@
+// Мессенджеры в кнопке для Windows
+// Плавающая кнопка поверх всех окон. Внутри неё живут веб-версии мессенджеров:
+// Telegram, WhatsApp, Instagram, MAX и любые другие. У каждой вкладки свой аккаунт.
+// Разработано produmano.kg. Реклама: Агентство Добрых Дел, https://dobroe.agency/
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+
+namespace MessengerBubble
+{
+    // ---------- Константы и данные ----------
+
+    record Preset(string Name, string Url, string Color, int Width = 460);
+    record BubbleTheme(string Name, string C1, string C2, string Fg);
+
+    static class K
+    {
+        public const string AdUrl = "https://dobroe.agency/";
+        public const string ThanksUrl = "https://t.me/dobroeagency";
+        public const string BoostyUrl = "https://boosty.to/gambody";
+        public const string DevUrl = "https://produmano.kg/";
+        public const string RepoUrl = "https://github.com/kolosovtem/messenger-bubble";
+
+        public static readonly Preset[] Presets =
+        {
+            new("Telegram", "https://web.telegram.org/a/", "#2AABEE"),
+            new("WhatsApp", "https://web.whatsapp.com/", "#25D366", 1000),
+            new("Instagram", "https://www.instagram.com/direct/inbox/", "#E1306C", 540),
+            new("MAX", "https://web.max.ru/", "#6A4CFF", 800),
+            new("ВКонтакте", "https://vk.com/im", "#0077FF", 780),
+            new("Messenger", "https://www.messenger.com/", "#0084FF", 900),
+            new("LinkedIn", "https://www.linkedin.com/messaging/", "#0A66C2", 900),
+            new("Discord", "https://discord.com/app", "#5865F2", 1000),
+            new("Slack", "https://app.slack.com/client", "#4A154B", 1000),
+            new("Gmail", "https://mail.google.com/", "#EA4335", 1000),
+        };
+
+        public static readonly (string Name, string Hex)[] Colors =
+        {
+            ("Красный", "#FF3B30"), ("Оранжевый", "#FF9500"), ("Жёлтый", "#FFCC00"), ("Зелёный", "#34C759"),
+            ("Голубой", "#2AABEE"), ("Синий", "#007AFF"), ("Фиолетовый", "#AF52DE"), ("Розовый", "#FF2D55"),
+            ("Серый", "#8E8E93"), ("Чёрный", "#1C1C1E"),
+        };
+
+        // Значки из шрифта Segoe Fluent Icons / Segoe MDL2 Assets
+        public static readonly (string Name, string Glyph)[] TabSymbols =
+        {
+            ("Работа", ""), ("Дом", ""), ("Личное", ""), ("Клиенты", ""),
+            ("Магазин", ""), ("Звезда", ""), ("Сердце", ""), ("Самолёт", ""),
+            ("Чат", ""), ("Телефон", ""), ("Камера", ""), ("Молния", ""),
+            ("Почта", ""), ("Глобус", ""),
+        };
+
+        public static readonly BubbleTheme[] Themes =
+        {
+            new("Фиолетово-голубая", "#7B5CFF", "#2AABEE", "#FFFFFF"),
+            new("Голубая (Telegram)", "#37BBFE", "#1D93D2", "#FFFFFF"),
+            new("Зелёная (WhatsApp)", "#25D366", "#128C7E", "#FFFFFF"),
+            new("Розовая (Instagram)", "#F58529", "#C13584", "#FFFFFF"),
+            new("Закат", "#FF9500", "#FF2D55", "#FFFFFF"),
+            new("Мятная", "#5EE7DF", "#3CA0E8", "#FFFFFF"),
+            new("Тёмная", "#48484A", "#1C1C1E", "#FFFFFF"),
+            new("Светлая", "#FFFFFF", "#E5E5EA", "#007AFF"),
+            new("Красная", "#FF6B6B", "#D7263D", "#FFFFFF"),
+        };
+
+        public static readonly (string Name, string Glyph)[] BubbleSymbols =
+        {
+            ("Облачка", ""), ("Сообщение", ""), ("Конверт", ""), ("Самолётик", ""),
+            ("Телефон", ""), ("Звезда", ""), ("Сердце", ""), ("Молния", ""),
+            ("Колокольчик", ""), ("Люди", ""), ("Сетка", ""),
+        };
+
+        public const string NotificationJs = @"
+(function(){
+  if (window.__bubbleNotif) return; window.__bubbleNotif = true;
+  function send(t, o){ try { window.chrome.webview.postMessage({type:'notify', title: String(t || ''), body: String((o && o.body) || '')}); } catch(e) {} }
+  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; }
+  N.permission = 'granted';
+  N.maxActions = 0;
+  N.requestPermission = function(cb){ if (cb) { try { cb('granted'); } catch(e) {} } return Promise.resolve('granted'); };
+  N.prototype.close = function(){};
+  N.prototype.addEventListener = function(){};
+  N.prototype.removeEventListener = function(){};
+  N.prototype.dispatchEvent = function(){ return true; };
+  try { Object.defineProperty(window, 'Notification', {value: N, writable: true, configurable: true}); } catch(e) { window.Notification = N; }
+  try {
+    if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype) {
+      ServiceWorkerRegistration.prototype.showNotification = function(t, o){ send(t, o); return Promise.resolve(); };
+    }
+  } catch(e) {}
+})();";
+    }
+
+    class Service
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString();
+        public string Name { get; set; } = "";
+        public string Url { get; set; } = "";
+        public string Color { get; set; } = "#8E8E93";
+        public double? Zoom { get; set; }
+        public int? Width { get; set; }
+        public int? Height { get; set; }
+        public string? IconStyle { get; set; }  // null = оригинальная, "letter", "symbol:<глиф>", "file"
+        public string? IconColor { get; set; }
+        public string? MarkColor { get; set; }
+        public string? LastUrl { get; set; }
+    }
+
+    class Settings
+    {
+        public List<Service> Services { get; set; } = new();
+        public int? BubbleX { get; set; }
+        public int? BubbleY { get; set; }
+        public int BubbleSize { get; set; } = 64;
+        public int BubbleTheme { get; set; } = 0;
+        public string BubbleSymbol { get; set; } = "";
+        public bool BubbleCustom { get; set; }
+        public bool Notifications { get; set; } = true;
+        public bool ShowBubble { get; set; } = true;
+        public string? SelectedId { get; set; }
+        public int PanelHeight { get; set; } = 680;
+        public bool FirstLaunchDone { get; set; }
+    }
+
+    static class Store
+    {
+        public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MessengerBubble");
+        public static string IconsDir { get { var d = Path.Combine(Dir, "icons"); Directory.CreateDirectory(d); return d; } }
+        public static string WebDataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MessengerBubble", "WebView2");
+        static string FilePath => Path.Combine(Dir, "settings.json");
+        public static Settings S = new();
+
+        public static void Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    S = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                    return;
+                }
+            }
+            catch { }
+            S = new Settings();
+            foreach (var n in new[] { "Telegram", "WhatsApp", "Instagram" })
+            {
+                var p = K.Presets.First(x => x.Name == n);
+                S.Services.Add(new Service { Name = p.Name, Url = p.Url, Color = p.Color });
+            }
+            Save();
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.WriteAllText(FilePath, JsonSerializer.Serialize(S, new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch { }
+        }
+    }
+
+    // ---------- Помощники ----------
+
+    static class U
+    {
+        public static Color C(string hex)
+        {
+            var s = hex.TrimStart('#');
+            int v = Convert.ToInt32(s, 16);
+            return Color.FromArgb(255, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+        }
+
+        public static string SiteKey(string? url)
+        {
+            if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var u) || string.IsNullOrEmpty(u.Host)) return "";
+            var parts = u.Host.ToLowerInvariant().Split('.');
+            return string.Join(".", parts.Skip(Math.Max(0, parts.Length - 2)));
+        }
+
+        public static int ParseUnread(string? title)
+        {
+            if (string.IsNullOrEmpty(title)) return 0;
+            var m = Regex.Match(title, @"\((\d+)\+?\)");
+            if (m.Success) return int.Parse(m.Groups[1].Value);
+            m = Regex.Match(title, @"^(\d+)\s");
+            return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+        }
+
+        // Масштаб экрана (100% = 1, 150% = 1.5)
+        static float? _scale;
+        public static float Scale
+        {
+            get
+            {
+                if (_scale == null)
+                {
+                    try { using var g = Graphics.FromHwnd(IntPtr.Zero); _scale = g.DpiX / 96f; } catch { _scale = 1f; }
+                }
+                return _scale.Value;
+            }
+        }
+        public static int Sc(int v) => (int)Math.Round(v * Scale);
+
+        public static void Open(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        }
+
+        static string? _iconFont;
+        public static string IconFont
+        {
+            get
+            {
+                if (_iconFont == null)
+                {
+                    using var fc = new InstalledFontCollection();
+                    _iconFont = fc.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+                }
+                return _iconFont;
+            }
+        }
+
+        public static Graphics G(Bitmap b)
+        {
+            var g = Graphics.FromImage(b);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            return g;
+        }
+
+        public static void DrawCentered(Graphics g, string text, Font f, Color c, RectangleF r)
+        {
+            using var br = new SolidBrush(c);
+            using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(text, f, br, r, sf);
+        }
+
+        public static Bitmap Letter(string name, string color, int size)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using (var br = new SolidBrush(C(color))) g.FillEllipse(br, 0, 0, size - 1, size - 1);
+            using var f = new Font("Segoe UI", size * 0.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+            var letter = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
+            DrawCentered(g, letter, f, Color.White, new RectangleF(0, size * 0.03f, size, size));
+            return b;
+        }
+
+        public static Bitmap Symbol(string glyph, string color, int size)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using (var br = new SolidBrush(C(color))) g.FillEllipse(br, 0, 0, size - 1, size - 1);
+            using var f = new Font(IconFont, size * 0.46f, GraphicsUnit.Pixel);
+            DrawCentered(g, glyph, f, Color.White, new RectangleF(0, size * 0.02f, size, size));
+            return b;
+        }
+
+        public static Bitmap Glyph(string glyph, Color color, int size)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using var f = new Font(IconFont, size * 0.8f, GraphicsUnit.Pixel);
+            DrawCentered(g, glyph, f, color, new RectangleF(0, 0, size, size));
+            return b;
+        }
+
+        public static Bitmap Circle(Image img, int size)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using var p = new GraphicsPath();
+            p.AddEllipse(0, 0, size - 1, size - 1);
+            g.SetClip(p);
+            g.DrawImage(img, 0, 0, size, size);
+            return b;
+        }
+
+        public static Bitmap Swatch(string hex, int size = 16)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using var br = new SolidBrush(C(hex));
+            g.FillEllipse(br, 1, 1, size - 3, size - 3);
+            return b;
+        }
+
+        public static Bitmap Gradient(BubbleTheme t, int size = 16)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = G(b);
+            using var br = new LinearGradientBrush(new Rectangle(0, 0, size, size), C(t.C1), C(t.C2), 45f);
+            g.FillEllipse(br, 1, 1, size - 3, size - 3);
+            return b;
+        }
+
+        // Квадрат 256x256 с обрезкой по центру
+        public static bool SaveSquare(string src, string dest)
+        {
+            try
+            {
+                using var img = Image.FromFile(src);
+                using var b = new Bitmap(256, 256, PixelFormat.Format32bppArgb);
+                using (var g = G(b))
+                {
+                    float k = Math.Max(256f / img.Width, 256f / img.Height);
+                    float w = img.Width * k, h = img.Height * k;
+                    g.DrawImage(img, (256 - w) / 2, (256 - h) / 2, w, h);
+                }
+                b.Save(dest, ImageFormat.Png);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static Image? LoadImage(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                using var ms = new MemoryStream(File.ReadAllBytes(path));
+                return new Bitmap(ms);
+            }
+            catch { return null; }
+        }
+
+        public static void RoundRect(GraphicsPath p, RectangleF r, float rad)
+        {
+            float d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+        }
+
+        public static void Badge(Graphics g, int count, bool dot, float right, float top, float h, float font, bool border)
+        {
+            if (count <= 0 && !dot) return;
+            string text = count > 99 ? "99+" : count > 0 ? count.ToString() : "";
+            using var f = new Font("Segoe UI", font, FontStyle.Bold, GraphicsUnit.Pixel);
+            float bh = text.Length == 0 ? h * 0.6f : h;
+            float w = text.Length == 0 ? bh : Math.Max(bh, g.MeasureString(text, f).Width + bh * 0.2f);
+            var r = new RectangleF(right - w, top, w, bh);
+            using var p = new GraphicsPath();
+            RoundRect(p, r, bh / 2);
+            using (var br = new SolidBrush(C("#FF3B30"))) g.FillPath(br, p);
+            if (border) using (var pen = new Pen(Color.White, Math.Max(1.5f, h / 12f))) g.DrawPath(pen, p);
+            if (text.Length > 0) DrawCentered(g, text, f, Color.White, new RectangleF(r.X, r.Y + bh * 0.02f, r.Width, r.Height));
+        }
+
+        // Автозапуск
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public static bool AutoStart
+        {
+            get
+            {
+                using var k = Registry.CurrentUser.OpenSubKey(RunKey);
+                return k?.GetValue("MessengerBubble") != null;
+            }
+            set
+            {
+                using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+                if (value) k.SetValue("MessengerBubble", "\"" + Environment.ProcessPath + "\"");
+                else k.DeleteValue("MessengerBubble", false);
+            }
+        }
+    }
+
+    static class Native
+    {
+        public const int WS_EX_LAYERED = 0x80000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TOPMOST = 0x8;
+        public const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3, WM_NCHITTEST = 0x84, WM_HOTKEY = 0x312;
+        public const int HTCLIENT = 1, HTCAPTION = 2, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14,
+            HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
+        public const int WM_NCLBUTTONDOWN = 0xA1;
+        public const int CS_DROPSHADOW = 0x20000;
+
+        [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; public POINT(int x, int y) { X = x; Y = y; } }
+        [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int CX, CY; public SIZE(int x, int y) { CX = x; CY = y; } }
+        [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
+
+        [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+        [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+        [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+        [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr hdc);
+        [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
+        [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr hObject);
+        [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+    }
+
+    // ---------- Вкладка мессенджера ----------
+
+    class ServiceTab
+    {
+        public Service S;
+        public readonly WebView2 Web;
+        public int Unread;
+        public bool HasNew;
+        public Image? Favicon;
+        public Image? Custom;
+        public event Action? Changed;
+        public event Action? Persist;
+        public event Action<ServiceTab, string, string>? Notify;
+        bool ready;
+
+        public ServiceTab(Service s)
+        {
+            S = s;
+            Web = new WebView2 { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.White };
+            LoadCustom();
+        }
+
+        public string CustomPath => Path.Combine(Store.IconsDir, S.Id + ".png");
+
+        public void LoadCustom()
+        {
+            Custom?.Dispose();
+            Custom = S.IconStyle == "file" ? U.LoadImage(CustomPath) : null;
+        }
+
+        public async Task InitAsync(CoreWebView2Environment env)
+        {
+            var opts = env.CreateCoreWebView2ControllerOptions();
+            opts.ProfileName = "p_" + S.Id;  // отдельный профиль: свой вход на каждой вкладке
+            await Web.EnsureCoreWebView2Async(env, opts);
+            var c = Web.CoreWebView2;
+            c.Settings.IsStatusBarEnabled = false;
+            c.Settings.IsGeneralAutofillEnabled = true;
+            c.Settings.IsPasswordAutosaveEnabled = true;
+            await c.AddScriptToExecuteOnDocumentCreatedAsync(K.NotificationJs);
+
+            c.WebMessageReceived += (s, e) =>
+            {
+                try
+                {
+                    var d = JsonDocument.Parse(e.WebMessageAsJson).RootElement;
+                    if (d.TryGetProperty("type", out var t) && t.GetString() == "notify")
+                        Notify?.Invoke(this, d.GetProperty("title").GetString() ?? "", d.GetProperty("body").GetString() ?? "");
+                }
+                catch { }
+            };
+            c.DocumentTitleChanged += (s, e) =>
+            {
+                var u = U.ParseUnread(c.DocumentTitle);
+                if (u != Unread) { Unread = u; Changed?.Invoke(); }
+            };
+            c.FaviconChanged += async (s, e) =>
+            {
+                try
+                {
+                    using var st = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+                    if (st == null) return;
+                    var ms = new MemoryStream();
+                    await st.CopyToAsync(ms);
+                    if (ms.Length == 0) return;
+                    ms.Position = 0;
+                    var img = new Bitmap(ms);
+                    if (img.Width < 8) return;
+                    Favicon = img;
+                    Changed?.Invoke();
+                }
+                catch { }
+            };
+            c.NewWindowRequested += (s, e) =>
+            {
+                e.Handled = true;
+                if (e.Uri.StartsWith("http", StringComparison.OrdinalIgnoreCase)) U.Open(e.Uri);
+            };
+            c.NavigationStarting += (s, e) =>
+            {
+                if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u)) return;
+                var scheme = u.Scheme.ToLowerInvariant();
+                if (scheme is not ("http" or "https" or "about" or "data" or "blob" or "file" or "javascript"))
+                {
+                    e.Cancel = true;
+                    U.Open(e.Uri);
+                    return;
+                }
+                if (e.IsUserInitiated && U.SiteKey(e.Uri) != U.SiteKey(S.Url))
+                {
+                    e.Cancel = true;
+                    U.Open(e.Uri);
+                }
+            };
+            c.SourceChanged += (s, e) =>
+            {
+                var src = c.Source;
+                if (src.StartsWith("http") && U.SiteKey(src) == U.SiteKey(S.Url) && S.LastUrl != src)
+                {
+                    S.LastUrl = src;
+                    Persist?.Invoke();
+                }
+            };
+            c.PermissionRequested += (s, e) =>
+            {
+                if (e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera
+                    or CoreWebView2PermissionKind.Notifications or CoreWebView2PermissionKind.ClipboardRead)
+                {
+                    e.State = CoreWebView2PermissionState.Allow;
+                }
+            };
+            c.ProcessFailed += (s, e) =>
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited ||
+                    e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+                {
+                    try { Load(); } catch { }
+                }
+            };
+            Web.ZoomFactorChanged += (s, e) =>
+            {
+                if (!ready) return;
+                S.Zoom = Web.ZoomFactor;
+                Persist?.Invoke();
+            };
+            if (S.Zoom is double z) Web.ZoomFactor = z;
+            ready = true;
+            Load();
+        }
+
+        public void Load()
+        {
+            try { Web.CoreWebView2?.Navigate(S.LastUrl ?? S.Url); } catch { }
+        }
+
+        public void LoadHome()
+        {
+            S.LastUrl = null;
+            try { Web.CoreWebView2?.Navigate(S.Url); } catch { }
+        }
+
+        public void Reload()
+        {
+            try { Web.CoreWebView2?.Reload(); } catch { }
+        }
+
+        public async Task LogoutAsync()
+        {
+            try
+            {
+                var p = Web.CoreWebView2?.Profile;
+                if (p != null) await p.ClearBrowsingDataAsync();
+            }
+            catch { }
+            LoadHome();
+        }
+
+        public Bitmap Icon(int size)
+        {
+            var style = S.IconStyle ?? "";
+            var color = S.IconColor ?? S.Color;
+            if (style == "letter") return U.Letter(S.Name, color, size);
+            if (style.StartsWith("symbol:")) return U.Symbol(style.Substring(7), color, size);
+            if (style == "file" && Custom != null) return U.Circle(Custom, size);
+
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using var g = U.G(b);
+            if (Favicon != null) g.DrawImage(Favicon, 0, 0, size, size);
+            else using (var l = U.Letter(S.Name, S.Color, size)) g.DrawImage(l, 0, 0, size, size);
+            if (S.MarkColor != null)
+            {
+                float d = size * 0.44f;
+                var r = new RectangleF(size - d, size - d, d, d);
+                using (var w = new SolidBrush(Color.White)) g.FillEllipse(w, r);
+                r.Inflate(-d * 0.17f, -d * 0.17f);
+                using var m = new SolidBrush(U.C(S.MarkColor));
+                g.FillEllipse(m, r);
+            }
+            return b;
+        }
+    }
+
+    // ---------- Плавающая кнопка (полупрозрачное окно) ----------
+
+    class BubbleForm : Form
+    {
+        public event Action? Clicked;
+        public event Action<Point>? RightClicked;
+        public event Action? DragEnded;
+        Point downCursor, downLoc;
+        bool down, dragging, hover;
+        public BubbleTheme Theme = K.Themes[0];
+        public string SymbolGlyph = "";
+        public Image? CustomImage;
+        public int Badge;
+        public bool Dot;
+        public int LogicalSize = 64;
+
+        public BubbleForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            Text = "Мессенджеры";
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST;
+                return cp;
+            }
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (IntPtr)Native.MA_NOACTIVATE; return; }
+            base.WndProc(ref m);
+        }
+
+        public int PixelSize => (int)Math.Round(LogicalSize * DeviceDpi / 96.0);
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            Render();
+        }
+
+        public void Render()
+        {
+            if (!IsHandleCreated) return;
+            int s = PixelSize;
+            if (Width != s || Height != s) Size = new Size(s, s);
+            using var bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
+            using (var g = U.G(bmp))
+            {
+                float inset = s * 0.1f;
+                var circle = new RectangleF(inset, inset, s - inset * 2, s - inset * 2);
+                // мягкая тень
+                for (int i = 4; i >= 1; i--)
+                {
+                    using var sb = new SolidBrush(Color.FromArgb(10, 20, 20, 60));
+                    var r = circle; r.Inflate(i * s * 0.012f, i * s * 0.012f); r.Offset(0, s * 0.025f);
+                    g.FillEllipse(sb, r);
+                }
+                using var path = new GraphicsPath();
+                path.AddEllipse(circle);
+                if (CustomImage != null)
+                {
+                    g.SetClip(path);
+                    g.DrawImage(CustomImage, circle);
+                    g.ResetClip();
+                }
+                else
+                {
+                    using var br = new LinearGradientBrush(circle, U.C(Theme.C2), U.C(Theme.C1), 225f);
+                    g.FillPath(br, path);
+                    using var f = new Font(U.IconFont, circle.Width * 0.4f, GraphicsUnit.Pixel);
+                    U.DrawCentered(g, SymbolGlyph, f, U.C(Theme.Fg), new RectangleF(circle.X, circle.Y + circle.Height * 0.03f, circle.Width, circle.Height));
+                }
+                using (var pen = new Pen(Theme.C1 == "#FFFFFF" ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(70, 255, 255, 255), 1f))
+                    g.DrawEllipse(pen, circle);
+                U.Badge(g, Badge, Dot, s - 1, 1, s * 0.3f, s * 0.18f, true);
+            }
+            Apply(bmp, hover ? (byte)255 : (byte)235);
+        }
+
+        void Apply(Bitmap bmp, byte alpha)
+        {
+            IntPtr screenDc = Native.GetDC(IntPtr.Zero);
+            IntPtr memDc = Native.CreateCompatibleDC(screenDc);
+            IntPtr hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+            IntPtr old = Native.SelectObject(memDc, hBmp);
+            try
+            {
+                var size = new Native.SIZE(bmp.Width, bmp.Height);
+                var src = new Native.POINT(0, 0);
+                var dst = new Native.POINT(Left, Top);
+                var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = alpha, AlphaFormat = 1 };
+                Native.UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
+            }
+            finally
+            {
+                Native.SelectObject(memDc, old);
+                Native.DeleteObject(hBmp);
+                Native.DeleteDC(memDc);
+                Native.ReleaseDC(IntPtr.Zero, screenDc);
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Render();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Render(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Render(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                down = true;
+                dragging = false;
+                downCursor = Cursor.Position;
+                downLoc = Location;
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                RightClicked?.Invoke(Cursor.Position);
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (down)
+            {
+                var p = Cursor.Position;
+                int dx = p.X - downCursor.X, dy = p.Y - downCursor.Y;
+                if (!dragging && Math.Abs(dx) + Math.Abs(dy) < 5) return;
+                dragging = true;
+                Location = new Point(downLoc.X + dx, downLoc.Y + dy);
+                Render();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && down)
+            {
+                down = false;
+                if (dragging) DragEnded?.Invoke(); else Clicked?.Invoke();
+                dragging = false;
+            }
+            base.OnMouseUp(e);
+        }
+    }
+
+    // ---------- Кнопки в верхней панели ----------
+
+    class TabButton : Control
+    {
+        public ServiceTab Tab;
+        public bool Selected;
+        public event Action<TabButton>? Clicked;
+        public event Action<TabButton, Point>? RightClicked;
+        public event Action? Reordered;
+        int downX;
+        bool down, dragging;
+
+        public TabButton(ServiceTab tab)
+        {
+            Tab = tab;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            Size = new Size(U.Sc(40), U.Sc(36));
+            Margin = new Padding(U.Sc(1), U.Sc(4), U.Sc(1), U.Sc(4));
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            if (Selected)
+            {
+                using var p = new GraphicsPath();
+                U.RoundRect(p, new RectangleF(1, 1, Width - 3, Height - 3), Height * 0.22f);
+                using var br = new SolidBrush(Color.FromArgb(45, 10, 132, 255));
+                g.FillPath(br, p);
+            }
+            int s = (int)(Height * 0.62);
+            using (var icon = Tab.Icon(s)) g.DrawImage(icon, (Width - s) / 2, (Height - s) / 2, s, s);
+            U.Badge(g, Tab.Unread, Tab.HasNew, Width - 1, 0, Height * 0.38f, Height * 0.26f, false);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { down = true; dragging = false; downX = Cursor.Position.X; }
+            else if (e.Button == MouseButtons.Right) RightClicked?.Invoke(this, Cursor.Position);
+            base.OnMouseDown(e);
+        }
+
+        // Перетаскивание вкладки влево-вправо
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (down && Parent is FlowLayoutPanel flow)
+            {
+                if (!dragging && Math.Abs(Cursor.Position.X - downX) < 6) return;
+                dragging = true;
+                var x = flow.PointToClient(Cursor.Position).X;
+                var others = flow.Controls.Cast<Control>().Where(c => c != this).ToList();
+                int target = others.Count(c => c.Left + c.Width / 2 < x);
+                if (flow.Controls.GetChildIndex(this) != target) flow.Controls.SetChildIndex(this, target);
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && down)
+            {
+                down = false;
+                if (dragging) Reordered?.Invoke(); else Clicked?.Invoke(this);
+                dragging = false;
+            }
+            base.OnMouseUp(e);
+        }
+    }
+
+    class GlyphButton : Control
+    {
+        public string Glyph;
+        public bool Active;
+        bool hover;
+
+        public GlyphButton(string glyph, string tip, ToolTip tt)
+        {
+            Glyph = glyph;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            Size = new Size(U.Sc(32), U.Sc(32));
+            Margin = new Padding(U.Sc(1), U.Sc(6), U.Sc(1), U.Sc(6));
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+            tt.SetToolTip(this, tip);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            if (hover)
+            {
+                using var p = new GraphicsPath();
+                U.RoundRect(p, new RectangleF(1, 1, Width - 3, Height - 3), Height * 0.25f);
+                using var br = new SolidBrush(Color.FromArgb(18, 0, 0, 0));
+                g.FillPath(br, p);
+            }
+            using var f = new Font(U.IconFont, Height * 0.42f, GraphicsUnit.Pixel);
+            U.DrawCentered(g, Glyph, f, Active ? U.C("#0A84FF") : Color.FromArgb(95, 99, 110), new RectangleF(0, 0, Width, Height));
+        }
+    }
+
+    // ---------- Окно с мессенджерами ----------
+
+    class PanelForm : Form
+    {
+        public readonly FlowLayoutPanel Tabs = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Dock = DockStyle.Left, BackColor = Color.Transparent, Padding = new Padding(U.Sc(6), 0, 0, 0) };
+        public readonly FlowLayoutPanel Tools = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Dock = DockStyle.Right, BackColor = Color.Transparent, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 0, U.Sc(6), 0) };
+        public readonly Panel Bar = new() { Dock = DockStyle.Top, Height = U.Sc(44), BackColor = Color.Transparent };
+        public readonly Panel Content = new() { Dock = DockStyle.Fill, BackColor = Color.White };
+        public readonly Label Empty = new() { Text = "Нажмите + и добавьте мессенджер", AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gray, Font = new Font("Segoe UI", 11f) };
+        public Func<Keys, bool>? KeyHandler;
+        public event Action? ResizeDone;
+        const int Grip = 8;
+
+        public PanelForm()
+        {
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = U.C("#F3F3F5");
+            Padding = new Padding(U.Sc(6), 0, U.Sc(6), U.Sc(6));
+            MinimumSize = new Size(U.Sc(360), U.Sc(420));
+            Text = "Мессенджеры";
+            Icon = AppIcon.Get();
+            KeyPreview = true;
+            var holder = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0) };
+            holder.Controls.Add(Content);
+            Content.Controls.Add(Empty);
+            Bar.Controls.Add(Tabs);
+            Bar.Controls.Add(Tools);
+            Controls.Add(holder);
+            Controls.Add(Bar);
+            Bar.MouseDown += DragWindow;
+        }
+
+        void DragWindow(object? s, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            Native.ReleaseCapture();
+            Native.SendMessage(Handle, Native.WM_NCLBUTTONDOWN, (IntPtr)Native.HTCAPTION, IntPtr.Zero);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ClassStyle |= Native.CS_DROPSHADOW;
+                cp.ExStyle |= Native.WS_EX_TOOLWINDOW;
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int round = 2; // скруглённые углы в Windows 11
+                Native.DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+            }
+            catch { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_NCHITTEST)
+            {
+                base.WndProc(ref m);
+                var p = PointToClient(new Point(unchecked((short)(long)m.LParam), unchecked((short)((long)m.LParam >> 16))));
+                int g = U.Sc(Grip);
+                bool l = p.X < g, r = p.X >= ClientSize.Width - g, t = p.Y < g, b = p.Y >= ClientSize.Height - g;
+                if (t && l) m.Result = (IntPtr)Native.HTTOPLEFT;
+                else if (t && r) m.Result = (IntPtr)Native.HTTOPRIGHT;
+                else if (b && l) m.Result = (IntPtr)Native.HTBOTTOMLEFT;
+                else if (b && r) m.Result = (IntPtr)Native.HTBOTTOMRIGHT;
+                else if (l) m.Result = (IntPtr)Native.HTLEFT;
+                else if (r) m.Result = (IntPtr)Native.HTRIGHT;
+                else if (t) m.Result = (IntPtr)Native.HTTOP;
+                else if (b) m.Result = (IntPtr)Native.HTBOTTOM;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            base.OnResizeEnd(e);
+            ResizeDone?.Invoke();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (KeyHandler != null && KeyHandler(keyData)) return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+    }
+
+    static class AppIcon
+    {
+        static Icon? icon;
+        public static Icon Get()
+        {
+            if (icon != null) return icon;
+            try
+            {
+                var st = typeof(AppIcon).Assembly.GetManifestResourceStream("MessengerBubble.app.ico");
+                if (st != null) icon = new Icon(st);
+            }
+            catch { }
+            return icon ??= SystemIcons.Application;
+        }
+    }
+
+    class HotkeyWindow : NativeWindow, IDisposable
+    {
+        public event Action? Pressed;
+        public HotkeyWindow()
+        {
+            CreateHandle(new CreateParams());
+            // Ctrl + Alt + M
+            Native.RegisterHotKey(Handle, 1, 0x0002 | 0x0001 | 0x4000, (uint)Keys.M);
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_HOTKEY) Pressed?.Invoke();
+            base.WndProc(ref m);
+        }
+        public void Dispose()
+        {
+            Native.UnregisterHotKey(Handle, 1);
+            DestroyHandle();
+        }
+    }
+
+    // ---------- Приложение ----------
+
+    class AppController : ApplicationContext
+    {
+        readonly List<ServiceTab> tabs = new();
+        int selected;
+        bool pinned;
+        int suppress;
+        DateTime lastHide = DateTime.MinValue;
+        string? lastNotifyId;
+        readonly BubbleForm bubble = new();
+        readonly PanelForm panel = new();
+        readonly NotifyIcon tray = new();
+        readonly ToolTip tips = new();
+        readonly HotkeyWindow hotkey = new();
+        readonly System.Windows.Forms.Timer saveTimer = new() { Interval = 1500 };
+        GlyphButton pinBtn = null!;
+        CoreWebView2Environment? env;
+
+        Settings St => Store.S;
+        ServiceTab? Current => selected >= 0 && selected < tabs.Count ? tabs[selected] : null;
+
+        public AppController()
+        {
+            Store.Load();
+            saveTimer.Tick += (s, e) => { saveTimer.Stop(); SaveServices(); };
+
+            SetupPanel();
+            SetupBubble();
+            SetupTray();
+            hotkey.Pressed += TogglePanel;
+            SystemEvents.DisplaySettingsChanged += (s, e) => panel.BeginInvoke(new Action(PlaceBubble));
+            Application.ApplicationExit += (s, e) => { hotkey.Dispose(); tray.Visible = false; SaveServices(); };
+
+            _ = panel.Handle;
+            panel.BeginInvoke(new Action(async () => await InitWebAsync()));
+        }
+
+        async Task InitWebAsync()
+        {
+            try
+            {
+                var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+                env = await CoreWebView2Environment.CreateAsync(null, Store.WebDataDir, opts);
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                if (MessageBox.Show("Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?",
+                        "Мессенджеры", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    U.Open("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+                ExitThread();
+                return;
+            }
+            foreach (var s in St.Services) await AddTabAsync(s, false);
+            RebuildTabs();
+            var idx = tabs.FindIndex(t => t.S.Id == St.SelectedId);
+            Select(idx < 0 ? 0 : idx, false);
+
+            if (!St.FirstLaunchDone)
+            {
+                St.FirstLaunchDone = true;
+                try { U.AutoStart = true; } catch { }
+                Store.Save();
+                ShowPanel();
+            }
+        }
+
+        async Task<ServiceTab> AddTabAsync(Service s, bool save)
+        {
+            var t = new ServiceTab(s);
+            t.Changed += () => panel.BeginInvoke(new Action(RefreshBadges));
+            t.Persist += () => panel.BeginInvoke(new Action(SaveSoon));
+            t.Notify += (tab, title, body) => panel.BeginInvoke(new Action(() => HandleNotify(tab, title, body)));
+            tabs.Add(t);
+            panel.Content.Controls.Add(t.Web);
+            _ = t.Web.Handle;
+            if (env != null)
+            {
+                try { await t.InitAsync(env); } catch (Exception ex) { Debug.WriteLine(ex); }
+            }
+            if (save) SaveServices();
+            return t;
+        }
+
+        // ----- Окно -----
+
+        void SetupPanel()
+        {
+            pinBtn = new GlyphButton("", "Закрепить окно: не прятать при клике мимо", tips);
+            var more = new GlyphButton("", "Меню и настройки", tips);
+            var reload = new GlyphButton("", "Обновить страницу (Ctrl+R)", tips);
+            var add = new GlyphButton("", "Добавить мессенджер", tips);
+            pinBtn.Click += (s, e) => { pinned = !pinned; pinBtn.Active = pinned; pinBtn.Glyph = pinned ? "" : ""; pinBtn.Invalidate(); };
+            more.Click += (s, e) => BuildMenu().Show(more, new Point(0, more.Height));
+            reload.Click += (s, e) => Current?.Reload();
+            add.Click += (s, e) => AddMenu().Show(add, new Point(0, add.Height));
+            panel.Tools.Controls.Add(more);
+            panel.Tools.Controls.Add(pinBtn);
+            panel.Tools.Controls.Add(reload);
+            panel.Bar.Controls.Add(add);
+            add.Dock = DockStyle.Left;
+            add.BringToFront();
+            panel.Tabs.SendToBack();
+
+            panel.Deactivate += (s, e) =>
+            {
+                panel.BeginInvoke(new Action(() =>
+                {
+                    if (!pinned && suppress <= 0 && panel.Visible && Form.ActiveForm != panel) HidePanel();
+                }));
+            };
+            panel.ResizeDone += () =>
+            {
+                if (Current == null) return;
+                double k = 1.0 / U.Scale;
+                Current.S.Width = (int)(panel.Width * k);
+                Current.S.Height = (int)(panel.Height * k);
+                St.PanelHeight = Current.S.Height.Value;
+                SaveServices();
+            };
+            panel.FormClosing += (s, e) =>
+            {
+                if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; HidePanel(); }
+            };
+            panel.KeyHandler = keys =>
+            {
+                if (keys == (Keys.Control | Keys.W)) { HidePanel(); return true; }
+                if ((keys & Keys.Control) == Keys.Control && (keys & ~Keys.Control) is >= Keys.D1 and <= Keys.D9)
+                {
+                    Select((int)((keys & ~Keys.Control) - Keys.D1), true);
+                    return true;
+                }
+                if (keys == (Keys.Control | Keys.Tab)) { if (tabs.Count > 0) Select((selected + 1) % tabs.Count, true); return true; }
+                return false;
+            };
+        }
+
+        Size PreferredSize()
+        {
+            var t = Current;
+            int w = t?.S.Width ?? DefaultWidth(t?.S.Url);
+            int h = t?.S.Height ?? Math.Max(St.PanelHeight, 680);
+            double k = U.Scale;
+            return new Size((int)(w * k), (int)(h * k));
+        }
+
+        static int DefaultWidth(string? url)
+        {
+            var key = U.SiteKey(url);
+            return K.Presets.FirstOrDefault(p => U.SiteKey(p.Url) == key)?.Width ?? 520;
+        }
+
+        void PositionPanel()
+        {
+            var b = bubble.Bounds;
+            var wa = Screen.FromPoint(new Point(b.X + b.Width / 2, b.Y + b.Height / 2)).WorkingArea;
+            var size = PreferredSize();
+            size.Width = Math.Min(size.Width, wa.Width - 20);
+            size.Height = Math.Min(size.Height, wa.Height - 20);
+            int gap = 8, x, y;
+            if (St.ShowBubble)
+            {
+                x = b.X + b.Width / 2 > wa.X + wa.Width / 2 ? b.Left - gap - size.Width : b.Right + gap;
+                y = b.Bottom - size.Height;
+            }
+            else
+            {
+                x = wa.Right - size.Width - 20;
+                y = wa.Bottom - size.Height - 20;
+            }
+            x = Math.Min(Math.Max(x, wa.Left + 10), wa.Right - size.Width - 10);
+            y = Math.Min(Math.Max(y, wa.Top + 10), wa.Bottom - size.Height - 10);
+            panel.Bounds = new Rectangle(x, y, size.Width, size.Height);
+        }
+
+        void ShowPanel()
+        {
+            if (!panel.Visible) PositionPanel();
+            panel.Show();
+            panel.Activate();
+            Native.SetForegroundWindow(panel.Handle);
+            if (Current != null)
+            {
+                Current.HasNew = false;
+                try { Current.Web.Focus(); } catch { }
+            }
+            RefreshBadges();
+        }
+
+        void HidePanel()
+        {
+            if (!panel.Visible) return;
+            panel.Hide();
+            lastHide = DateTime.Now;
+        }
+
+        void TogglePanel()
+        {
+            if (panel.Visible && Form.ActiveForm == panel) HidePanel();
+            else if ((DateTime.Now - lastHide).TotalMilliseconds > 250 || !panel.Visible && Form.ActiveForm != null) ShowPanel();
+        }
+
+        // ----- Кнопка -----
+
+        void SetupBubble()
+        {
+            bubble.LogicalSize = St.BubbleSize;
+            ApplyBubbleLook(false);
+            bubble.Clicked += () => { if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
+            bubble.RightClicked += p => BuildMenu().Show(p);
+            bubble.DragEnded += SnapBubble;
+            PlaceBubble();
+            if (St.ShowBubble) bubble.Show();
+            bubble.Render();
+        }
+
+        void PlaceBubble()
+        {
+            int s = bubble.PixelSize;
+            var wa = Screen.PrimaryScreen!.WorkingArea;
+            var p = new Point(wa.Right - s - 16, wa.Bottom - s - 120);
+            if (St.BubbleX is int x && St.BubbleY is int y)
+            {
+                var r = new Rectangle(x, y, s, s);
+                if (Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r))) p = new Point(x, y);
+            }
+            bubble.Bounds = new Rectangle(p, new Size(s, s));
+            SnapBubble();
+        }
+
+        void SnapBubble()
+        {
+            var b = bubble.Bounds;
+            var wa = Screen.FromPoint(new Point(b.X + b.Width / 2, b.Y + b.Height / 2)).WorkingArea;
+            int x = Math.Min(Math.Max(b.X, wa.Left + 2), wa.Right - b.Width - 2);
+            int y = Math.Min(Math.Max(b.Y, wa.Top + 2), wa.Bottom - b.Height - 2);
+            bubble.Location = new Point(x, y);
+            bubble.Render();
+            St.BubbleX = x;
+            St.BubbleY = y;
+            SaveSoon();
+        }
+
+        string BubbleCustomPath => Path.Combine(Store.IconsDir, "bubble.png");
+
+        void ApplyBubbleLook(bool render = true)
+        {
+            bubble.Theme = St.BubbleTheme >= 0 && St.BubbleTheme < K.Themes.Length ? K.Themes[St.BubbleTheme] : K.Themes[0];
+            bubble.SymbolGlyph = St.BubbleSymbol;
+            bubble.CustomImage?.Dispose();
+            bubble.CustomImage = St.BubbleCustom ? U.LoadImage(BubbleCustomPath) : null;
+            if (render) bubble.Render();
+        }
+
+        void SetBubbleSize(int s)
+        {
+            var c = new Point(bubble.Left + bubble.Width / 2, bubble.Top + bubble.Height / 2);
+            St.BubbleSize = s;
+            bubble.LogicalSize = s;
+            int px = bubble.PixelSize;
+            bubble.Bounds = new Rectangle(c.X - px / 2, c.Y - px / 2, px, px);
+            SnapBubble();
+        }
+
+        // ----- Трей -----
+
+        void SetupTray()
+        {
+            tray.Icon = AppIcon.Get();
+            tray.Text = "Мессенджеры в кнопке";
+            tray.Visible = true;
+            tray.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left) TogglePanel();
+            };
+            tray.MouseUp += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Right) BuildMenu().Show(Cursor.Position);
+            };
+            tray.BalloonTipClicked += (s, e) =>
+            {
+                var i = tabs.FindIndex(t => t.S.Id == lastNotifyId);
+                if (i >= 0) Select(i, true);
+                ShowPanel();
+            };
+        }
+
+        // ----- Вкладки -----
+
+        void RebuildTabs()
+        {
+            panel.Tabs.SuspendLayout();
+            foreach (Control c in panel.Tabs.Controls.Cast<Control>().ToList()) { panel.Tabs.Controls.Remove(c); c.Dispose(); }
+            foreach (var t in tabs)
+            {
+                var b = new TabButton(t) { Selected = t == Current };
+                tips.SetToolTip(b, t.S.Name);
+                b.Clicked += btn => Select(tabs.IndexOf(btn.Tab), true);
+                b.RightClicked += (btn, p) => TabMenu(tabs.IndexOf(btn.Tab)).Show(p);
+                b.Reordered += ApplyDragOrder;
+                panel.Tabs.Controls.Add(b);
+            }
+            panel.Tabs.ResumeLayout();
+            panel.Empty.Visible = tabs.Count == 0;
+        }
+
+        void ApplyDragOrder()
+        {
+            var order = panel.Tabs.Controls.Cast<TabButton>().Select(b => b.Tab).ToList();
+            if (order.Count != tabs.Count) return;
+            var cur = Current;
+            tabs.Clear();
+            tabs.AddRange(order);
+            selected = cur != null ? tabs.IndexOf(cur) : 0;
+            SaveServices();
+            panel.BeginInvoke(new Action(() => { RebuildTabs(); Select(selected, false); }));
+        }
+
+        void Select(int i, bool focus)
+        {
+            if (i < 0 || i >= tabs.Count) { panel.Empty.Visible = tabs.Count == 0; return; }
+            selected = i;
+            for (int j = 0; j < tabs.Count; j++) tabs[j].Web.Visible = j == i;
+            tabs[i].HasNew = false;
+            St.SelectedId = tabs[i].S.Id;
+            foreach (TabButton b in panel.Tabs.Controls) { b.Selected = b.Tab == tabs[i]; b.Invalidate(); }
+            if (panel.Visible)
+            {
+                var want = PreferredSize();
+                if (panel.Size != want) PositionPanel();
+            }
+            if (focus) try { tabs[i].Web.Focus(); } catch { }
+            RefreshBadges();
+            SaveSoon();
+        }
+
+        void RefreshBadges()
+        {
+            int total = tabs.Sum(t => t.Unread);
+            bubble.Badge = total;
+            bubble.Dot = total == 0 && tabs.Any(t => t.HasNew);
+            bubble.Render();
+            foreach (Control c in panel.Tabs.Controls) c.Invalidate();
+            tray.Text = total > 0 ? $"Мессенджеры: {total} непрочитанных" : "Мессенджеры в кнопке";
+        }
+
+        void SaveSoon() { saveTimer.Stop(); saveTimer.Start(); }
+
+        void SaveServices()
+        {
+            St.Services = tabs.Select(t => t.S).ToList();
+            Store.Save();
+        }
+
+        string UniqueName(string b)
+        {
+            var names = tabs.Select(t => t.S.Name).ToHashSet();
+            if (!names.Contains(b)) return b;
+            int i = 2;
+            while (names.Contains($"{b} {i}")) i++;
+            return $"{b} {i}";
+        }
+
+        async void AddService(string name, string url, string color)
+        {
+            var s = new Service { Name = UniqueName(name), Url = url, Color = color };
+            await AddTabAsync(s, true);
+            RebuildTabs();
+            Select(tabs.Count - 1, true);
+            ShowPanel();
+        }
+
+        void RemoveService(int i)
+        {
+            if (i < 0 || i >= tabs.Count) return;
+            if (Ask($"Удалить «{tabs[i].S.Name}»?\n\nВкладка исчезнет, вход в аккаунт на ней будет сброшен.", "Удалить") != DialogResult.Yes) return;
+            var t = tabs[i];
+            _ = t.LogoutAsync();
+            tabs.RemoveAt(i);
+            panel.Content.Controls.Remove(t.Web);
+            t.Web.Dispose();
+            SaveServices();
+            RebuildTabs();
+            Select(Math.Min(selected, Math.Max(tabs.Count - 1, 0)), true);
+        }
+
+        void RenameService(int i)
+        {
+            if (i < 0 || i >= tabs.Count) return;
+            var r = Prompt("Название вкладки", new[] { ("Название", tabs[i].S.Name) });
+            if (r == null || string.IsNullOrWhiteSpace(r[0])) return;
+            tabs[i].S.Name = r[0].Trim();
+            SaveServices();
+            RebuildTabs();
+            Select(selected, false);
+        }
+
+        void MoveService(int i, int d)
+        {
+            int j = i + d;
+            if (i < 0 || j < 0 || i >= tabs.Count || j >= tabs.Count) return;
+            var cur = Current;
+            (tabs[i], tabs[j]) = (tabs[j], tabs[i]);
+            SaveServices();
+            RebuildTabs();
+            Select(cur != null ? tabs.IndexOf(cur) : 0, false);
+        }
+
+        async void LogoutService(int i)
+        {
+            if (i < 0 || i >= tabs.Count) return;
+            if (Ask($"Выйти из аккаунта на вкладке «{tabs[i].S.Name}»?\n\nДанные входа этой вкладки будут удалены. Другие вкладки не затронуты.", "Выйти") != DialogResult.Yes) return;
+            await tabs[i].LogoutAsync();
+            SaveServices();
+        }
+
+        void AddCustom()
+        {
+            var r = Prompt("Свой сайт", new[] { ("Название, например Viber", ""), ("Адрес, например web.example.com", "") });
+            if (r == null) return;
+            var u = r[1].Trim();
+            if (u.Length == 0) return;
+            if (!u.StartsWith("http", StringComparison.OrdinalIgnoreCase)) u = "https://" + u;
+            if (!Uri.TryCreate(u, UriKind.Absolute, out var uri)) return;
+            var n = r[0].Trim();
+            if (n.Length == 0) n = uri.Host.Replace("www.", "");
+            var colors = new[] { "#FF9500", "#AF52DE", "#34C759", "#FF2D55", "#5AC8FA", "#FFCC00", "#8E8E93" };
+            AddService(n, u, colors[(uint)uri.Host.GetHashCode() % (uint)colors.Length]);
+        }
+
+        // ----- Уведомления -----
+
+        void HandleNotify(ServiceTab t, string title, string body)
+        {
+            bool visible = panel.Visible && Form.ActiveForm == panel && Current == t;
+            if (visible) return;
+            t.HasNew = true;
+            RefreshBadges();
+            if (!St.Notifications) return;
+            lastNotifyId = t.S.Id;
+            var head = string.IsNullOrEmpty(title) ? t.S.Name : $"{title} · {t.S.Name}";
+            var text = string.IsNullOrEmpty(body) ? "Новое сообщение" : body;
+            tray.ShowBalloonTip(5000, head, text, ToolTipIcon.None);
+        }
+
+        // ----- Диалоги -----
+
+        DialogResult Ask(string text, string yes)
+        {
+            suppress++;
+            try { return MessageBox.Show(panel.Visible ? panel : null, text, "Мессенджеры", MessageBoxButtons.YesNo, MessageBoxIcon.Question); }
+            finally { suppress--; }
+        }
+
+        string[]? Prompt(string title, (string Label, string Value)[] fields)
+        {
+            suppress++;
+            try
+            {
+                using var f = new Form
+                {
+                    Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen,
+                    MinimizeBox = false, MaximizeBox = false, TopMost = true, AutoScaleMode = AutoScaleMode.Dpi,
+                    AutoScaleDimensions = new SizeF(96f, 96f), ClientSize = new Size(360, 60 + fields.Length * 56), Font = new Font("Segoe UI", 9.5f),
+                    Icon = AppIcon.Get(), ShowInTaskbar = false,
+                };
+                var boxes = new List<TextBox>();
+                int y = 14;
+                foreach (var (label, value) in fields)
+                {
+                    f.Controls.Add(new Label { Text = label, Left = 14, Top = y, Width = 330, AutoSize = false, Height = 20 });
+                    var tb = new TextBox { Left = 14, Top = y + 21, Width = 330, Text = value };
+                    f.Controls.Add(tb);
+                    boxes.Add(tb);
+                    y += 56;
+                }
+                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 174, Top = y + 4, Width = 82 };
+                var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Left = 262, Top = y + 4, Width = 82 };
+                f.Controls.Add(ok);
+                f.Controls.Add(cancel);
+                f.AcceptButton = ok;
+                f.CancelButton = cancel;
+                return f.ShowDialog() == DialogResult.OK ? boxes.Select(b => b.Text).ToArray() : null;
+            }
+            finally { suppress--; }
+        }
+
+        string? PickImage(string title)
+        {
+            suppress++;
+            try
+            {
+                using var d = new OpenFileDialog { Title = title, Filter = "Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Все файлы|*.*" };
+                return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
+            }
+            finally { suppress--; }
+        }
+
+        // ----- Меню -----
+
+        static ToolStripMenuItem Item(string text, Action? a, Image? img = null, bool check = false)
+        {
+            var it = new ToolStripMenuItem(text, img) { Checked = check };
+            if (a != null) it.Click += (s, e) => a();
+            return it;
+        }
+
+        ContextMenuStrip Menu() => new() { ShowCheckMargin = true, ShowImageMargin = true, Font = new Font("Segoe UI", 9.5f) };
+
+        ContextMenuStrip AddMenu()
+        {
+            var m = Menu();
+            m.Items.AddRange(AddItems());
+            return m;
+        }
+
+        ToolStripItem[] AddItems()
+        {
+            var list = new List<ToolStripItem>();
+            foreach (var p in K.Presets) list.Add(Item(p.Name, () => AddService(p.Name, p.Url, p.Color), U.Letter(p.Name, p.Color, 16)));
+            list.Add(new ToolStripSeparator());
+            list.Add(Item("Свой сайт…", AddCustom));
+            list.Add(new ToolStripSeparator());
+            list.Add(new ToolStripMenuItem("Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт") { Enabled = false });
+            return list.ToArray();
+        }
+
+        ContextMenuStrip TabMenu(int i)
+        {
+            var m = Menu();
+            if (i < 0 || i >= tabs.Count) return m;
+            var t = tabs[i];
+            m.Items.Add(Item("Обновить", t.Reload));
+            m.Items.Add(Item("Открыть главную страницу", () => { t.LoadHome(); SaveServices(); }));
+            m.Items.Add(Item("Переименовать…", () => RenameService(i)));
+            var icon = new ToolStripMenuItem("Иконка");
+            icon.DropDownItems.AddRange(IconItems(t));
+            m.Items.Add(icon);
+            m.Items.Add(new ToolStripSeparator());
+            if (i > 0) m.Items.Add(Item("Сдвинуть влево", () => MoveService(i, -1)));
+            if (i < tabs.Count - 1) m.Items.Add(Item("Сдвинуть вправо", () => MoveService(i, 1)));
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(Item("Выйти из аккаунта…", () => LogoutService(i)));
+            m.Items.Add(Item("Удалить вкладку…", () => RemoveService(i)));
+            return m;
+        }
+
+        ToolStripItem[] IconItems(ServiceTab t)
+        {
+            var s = t.S;
+            var style = s.IconStyle ?? "";
+            var color = s.IconColor ?? s.Color;
+            void Apply(Action change) { change(); t.LoadCustom(); SaveServices(); RebuildTabs(); Select(selected, false); }
+
+            var list = new List<ToolStripItem>
+            {
+                Item("Оригинальная", () => Apply(() => { s.IconStyle = null; s.MarkColor = null; }), null, style == "" && s.MarkColor == null)
+            };
+            var mark = new ToolStripMenuItem("Оригинальная с цветной меткой");
+            foreach (var (n, hex) in K.Colors)
+                mark.DropDownItems.Add(Item(n, () => Apply(() => { s.IconStyle = null; s.MarkColor = hex; }), U.Swatch(hex), style == "" && s.MarkColor == hex));
+            list.Add(mark);
+            list.Add(new ToolStripSeparator());
+            list.Add(Item($"Буква «{(s.Name.Length > 0 ? s.Name.Substring(0, 1).ToUpperInvariant() : "?")}»",
+                () => Apply(() => { s.IconStyle = "letter"; s.MarkColor = null; }), U.Letter(s.Name, color, 16), style == "letter"));
+            var sym = new ToolStripMenuItem("Значок");
+            foreach (var (n, g) in K.TabSymbols)
+                sym.DropDownItems.Add(Item(n, () => Apply(() => { s.IconStyle = "symbol:" + g; s.MarkColor = null; }), U.Symbol(g, color, 16), style == "symbol:" + g));
+            list.Add(sym);
+            var col = new ToolStripMenuItem("Цвет буквы или значка");
+            foreach (var (n, hex) in K.Colors)
+                col.DropDownItems.Add(Item(n, () => Apply(() =>
+                {
+                    s.IconColor = hex;
+                    if (string.IsNullOrEmpty(s.IconStyle) || s.IconStyle == "file") s.IconStyle = "letter";
+                    s.MarkColor = null;
+                }), U.Swatch(hex), color == hex));
+            list.Add(col);
+            list.Add(new ToolStripSeparator());
+            list.Add(Item("Своя картинка…", () =>
+            {
+                var f = PickImage($"Картинка для вкладки «{s.Name}»");
+                if (f == null) return;
+                t.Custom?.Dispose();
+                t.Custom = null;
+                if (!U.SaveSquare(f, t.CustomPath)) return;
+                Apply(() => { s.IconStyle = "file"; s.MarkColor = null; });
+            }, null, style == "file"));
+            return list.ToArray();
+        }
+
+        ContextMenuStrip BuildMenu()
+        {
+            var m = Menu();
+            m.Items.Add(Item(panel.Visible ? "Спрятать окно    Ctrl+Alt+M" : "Открыть окно    Ctrl+Alt+M", () => { if (panel.Visible) HidePanel(); else ShowPanel(); }));
+            m.Items.Add(new ToolStripSeparator());
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                int idx = i;
+                var t = tabs[i];
+                m.Items.Add(Item(t.Unread > 0 ? $"{t.S.Name}  ({t.Unread})" : t.S.Name, () => { Select(idx, true); ShowPanel(); }, t.Icon(16)));
+            }
+            var add = new ToolStripMenuItem("Добавить мессенджер");
+            add.DropDownItems.AddRange(AddItems());
+            m.Items.Add(add);
+            m.Items.Add(new ToolStripSeparator());
+
+            m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
+            bool auto = false;
+            try { auto = U.AutoStart; } catch { }
+            m.Items.Add(Item("Запускать при входе в Windows", () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
+            m.Items.Add(Item("Показывать плавающую кнопку", ToggleBubble, null, St.ShowBubble));
+
+            var look = new ToolStripMenuItem("Вид кнопки");
+            var colors = new ToolStripMenuItem("Цвет");
+            for (int i = 0; i < K.Themes.Length; i++)
+            {
+                int idx = i;
+                colors.DropDownItems.Add(Item(K.Themes[i].Name, () => { St.BubbleTheme = idx; St.BubbleCustom = false; ApplyBubbleLook(); Store.Save(); },
+                    U.Gradient(K.Themes[i]), !St.BubbleCustom && St.BubbleTheme == idx));
+            }
+            look.DropDownItems.Add(colors);
+            var syms = new ToolStripMenuItem("Значок");
+            foreach (var (n, g) in K.BubbleSymbols)
+                syms.DropDownItems.Add(Item(n, () => { St.BubbleSymbol = g; St.BubbleCustom = false; ApplyBubbleLook(); Store.Save(); },
+                    U.Glyph(g, Color.FromArgb(60, 60, 70), 16), !St.BubbleCustom && St.BubbleSymbol == g));
+            look.DropDownItems.Add(syms);
+            look.DropDownItems.Add(new ToolStripSeparator());
+            look.DropDownItems.Add(Item("Своя картинка…", () =>
+            {
+                var f = PickImage("Картинка для плавающей кнопки");
+                if (f == null) return;
+                bubble.CustomImage?.Dispose();
+                bubble.CustomImage = null;
+                if (!U.SaveSquare(f, BubbleCustomPath)) return;
+                St.BubbleCustom = true;
+                ApplyBubbleLook();
+                Store.Save();
+            }, null, St.BubbleCustom));
+            look.DropDownItems.Add(Item("Вернуть как было", () =>
+            {
+                St.BubbleTheme = 0; St.BubbleSymbol = ""; St.BubbleCustom = false;
+                ApplyBubbleLook();
+                Store.Save();
+            }));
+            m.Items.Add(look);
+
+            var size = new ToolStripMenuItem("Размер кнопки");
+            foreach (var (n, v) in new[] { ("Маленькая", 48), ("Средняя", 64), ("Большая", 80) })
+                size.DropDownItems.Add(Item(n, () => SetBubbleSize(v), null, St.BubbleSize == v));
+            m.Items.Add(size);
+
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(Item("Реклама: Агентство Добрых Дел - dobroe.agency", () => U.Open(K.AdUrl)));
+            m.Items.Add(Item("Сказать спасибо в Telegram", () => U.Open(K.ThanksUrl)));
+            m.Items.Add(Item("Поддержать на Boosty", () => U.Open(K.BoostyUrl)));
+            m.Items.Add(Item("Разработано produmano.kg", () => U.Open(K.DevUrl)));
+            m.Items.Add(Item("Проверить обновления на GitHub", () => U.Open(K.RepoUrl + "/releases/latest")));
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(Item("Выйти из программы", () => { SaveServices(); tray.Visible = false; ExitThread(); }));
+            return m;
+        }
+
+        void ToggleBubble()
+        {
+            St.ShowBubble = !St.ShowBubble;
+            Store.Save();
+            if (St.ShowBubble) { bubble.Show(); bubble.Render(); }
+            else
+            {
+                bubble.Hide();
+                tray.ShowBalloonTip(4000, "Кнопка спрятана", "Открывайте мессенджеры сочетанием Ctrl + Alt + M или значком в трее.", ToolTipIcon.Info);
+            }
+        }
+    }
+
+    static class Program
+    {
+        [STAThread]
+        static void Main()
+        {
+            using var mutex = new Mutex(true, "Local\\MessengerBubble.kolosovtem", out bool created);
+            if (!created) return;
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new AppController());
+        }
+    }
+}
