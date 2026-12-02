@@ -44,13 +44,21 @@ let notificationJS = """
 (function(){
   if (window.__bubbleNotif) return; window.__bubbleNotif = true;
   function send(t, o){ try { window.webkit.messageHandlers.bubbleNotify.postMessage({title: String(t || ''), body: String((o && o.body) || '')}); } catch(e) {} }
-  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; }
+  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; this._l = {}; window.__lastNotif = this; }
   N.permission = 'granted';
   N.maxActions = 0;
   N.requestPermission = function(cb){ if (cb) { try { cb('granted'); } catch(e) {} } return Promise.resolve('granted'); };
   N.prototype.close = function(){};
-  N.prototype.addEventListener = function(){};
-  N.prototype.removeEventListener = function(){};
+  N.prototype.addEventListener = function(t, f){ (this._l[t] = this._l[t] || []).push(f); };
+  N.prototype.removeEventListener = function(t, f){ this._l[t] = (this._l[t] || []).filter(function(x){ return x !== f; }); };
+  // Открыть чат последнего уведомления (как клик по уведомлению в браузере)
+  window.__bubbleOpenLast = function(){
+    var n = window.__lastNotif; if (!n) return false;
+    var ev = {type: 'click', target: n, currentTarget: n, preventDefault: function(){}, stopPropagation: function(){}};
+    try { if (typeof n.onclick === 'function') n.onclick.call(n, ev); } catch(e) {}
+    try { (n._l.click || []).forEach(function(f){ f.call(n, ev); }); } catch(e) {}
+    return true;
+  };
   N.prototype.dispatchEvent = function(){ return true; };
   try { Object.defineProperty(window, 'Notification', {value: N, writable: true, configurable: true}); } catch(e) { window.Notification = N; }
   try {
@@ -68,6 +76,35 @@ let notificationJS = """
     }
   } catch(e) {}
 })();
+"""
+
+// Файлы попадают в чат так, будто их вставили из буфера (⌘V); если поля нет, то как перетаскивание
+let injectFilesJS = """
+const dt = new DataTransfer();
+for (const f of files) {
+  const bin = atob(f.b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  dt.items.add(new File([arr], f.name, {type: f.type}));
+}
+const sels = ['footer [contenteditable="true"]', '#editable-message-text', '.input-message-input',
+  '[contenteditable="true"][role="textbox"]', '[contenteditable="true"]', 'textarea'];
+let t = null;
+for (const s of sels) {
+  const list = document.querySelectorAll(s);
+  for (const e of list) { if (e.offsetParent !== null) { t = e; break; } }
+  if (t) break;
+}
+if (t) {
+  t.focus();
+  t.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  return 'paste';
+}
+const target = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5) || document.body;
+for (const type of ['dragenter', 'dragover', 'drop']) {
+  target.dispatchEvent(new DragEvent(type, {dataTransfer: dt, bubbles: true, cancelable: true}));
+}
+return 'drop';
 """
 
 // MARK: - Помощники
@@ -275,6 +312,24 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     weak var controller: AppController?
     private var titleObs: NSKeyValueObservation?
     private var urlObs: NSKeyValueObservation?
+    private var zeroWork: DispatchWorkItem?
+
+    // Открыть чат того, кто написал последним
+    func openLastChat() {
+        webView.evaluateJavaScript("window.__bubbleOpenLast && window.__bubbleOpenLast()", completionHandler: nil)
+    }
+
+    // Вставить файлы прямо в поле сообщения открытого чата
+    func injectFiles(_ urls: [URL]) {
+        var files: [[String: String]] = []
+        for u in urls.prefix(10) {
+            guard let data = try? Data(contentsOf: u), data.count < 60_000_000 else { continue }
+            let type = UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            files.append(["name": u.lastPathComponent, "type": type, "b64": data.base64EncodedString()])
+        }
+        guard !files.isEmpty else { return }
+        webView.callAsyncJavaScript(injectFilesJS, arguments: ["files": files], in: nil, in: .page) { _ in }
+    }
     private var downloads: [ObjectIdentifier: URL] = [:]
 
     init(service: Service) {
@@ -311,8 +366,23 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         if #available(macOS 13.3, *) { webView.isInspectable = true }
         let tz = UserDefaults.standard.double(forKey: "textZoom")
         webView.pageZoom = CGFloat(tz > 0 ? tz : 1.0)
+        // Мессенджеры мигают заголовком: «(3) WhatsApp» / «WhatsApp». Ноль принимаем, только если он держится 4 секунды
         titleObs = webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
-            self?.unread = parseUnread(wv.title ?? "")
+            guard let self = self else { return }
+            let n = parseUnread(wv.title ?? "")
+            if n > 0 {
+                self.zeroWork?.cancel()
+                self.zeroWork = nil
+                self.unread = n
+            } else if self.unread > 0 && self.zeroWork == nil {
+                let w = DispatchWorkItem { [weak self] in
+                    guard let self = self else { return }
+                    self.zeroWork = nil
+                    if parseUnread(self.webView.title ?? "") == 0 { self.unread = 0 }
+                }
+                self.zeroWork = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+            }
         }
         urlObs = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
             guard let self = self, let u = wv.url, let s = u.scheme, s.hasPrefix("http"),
@@ -542,6 +612,7 @@ final class BubbleView: NSView {
     var onDragEnd: (() -> Void)?
     var onDragStart: (() -> Void)?
     var onFileHover: (() -> Void)?
+    var onFilesDropped: (([URL]) -> Void)?
     private var startMouse = NSPoint.zero
     private var startOrigin = NSPoint.zero
     private var dragging = false
@@ -636,8 +707,14 @@ final class BubbleView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
-    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                         options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onFilesDropped?(urls)
+        return true
+    }
 }
 
 // MARK: - Всплывающая иконка мессенджера
@@ -651,6 +728,19 @@ final class PeekView: NSView {
     var image: NSImage? { didSet { needsDisplay = true } }
     var count = 0 { didSet { needsDisplay = true } }
     var onClick: (() -> Void)?
+    var onFilesDropped: (([URL]) -> Void)?
+
+    // Фото или файл бросили прямо на иконку мессенджера: отправляем в этот чат
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                         options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onFilesDropped?(urls)
+        return true
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -926,6 +1016,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         v.onFileHover = { [weak self] in
             guard let self = self else { return }
             if !(self.panel.isVisible && self.panel.isKeyWindow) { self.showPanel() }
+        }
+        v.onFilesDropped = { [weak self] urls in
+            guard let self = self, let t = self.currentTab else { return }
+            self.openTabChat(t, files: urls)
         }
         w.contentView = v
         bubbleWindow = w
@@ -1565,11 +1659,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         v.count = tab.unread
         v.toolTip = tab.service.name
         v.onClick = { [weak self, weak tab] in
-            guard let self = self, let tab = tab, let i = self.tabs.firstIndex(where: { $0 === tab }) else { return }
-            self.clearPeek(id)
-            self.select(i, focus: true)
-            self.showPanel()
+            guard let self = self, let tab = tab else { return }
+            self.openTabChat(tab, files: [])
         }
+        v.onFilesDropped = { [weak self, weak tab] urls in
+            guard let self = self, let tab = tab else { return }
+            self.openTabChat(tab, files: urls)
+        }
+        v.registerForDraggedTypes([.fileURL])
         w.contentView = v
         w.orderFrontRegardless()
         peeks[id] = (w, v, slot, nil)
@@ -1587,6 +1684,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                 w.animator().setFrame(target, display: true)
             }
         })
+    }
+
+    // Открыть мессенджер на чате последнего сообщения и, если есть, вставить файлы
+    func openTabChat(_ tab: ServiceTab, files: [URL]) {
+        guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
+        let hadNew = pendingPeeks.contains(tab.service.id) || tab.hasNew
+        clearPeek(tab.service.id)
+        select(i, focus: true)
+        showPanel()
+        if hadNew { tab.openLastChat() }
+        if !files.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (hadNew ? 1.2 : 0.7)) { tab.injectFiles(files) }
+        }
     }
 
     // Сообщение прочитано: иконка уходит насовсем
@@ -1647,10 +1757,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let sid = response.notification.request.content.userInfo["sid"] as? String
         DispatchQueue.main.async {
-            if let sid = sid, let i = self.tabs.firstIndex(where: { $0.service.id == sid }) {
-                self.select(i, focus: true)
+            if let sid = sid, let t = self.tabs.first(where: { $0.service.id == sid }) {
+                self.openTabChat(t, files: [])
+            } else {
+                self.showPanel()
             }
-            self.showPanel()
         }
         completionHandler()
     }
