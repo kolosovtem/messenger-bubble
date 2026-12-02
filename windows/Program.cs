@@ -1457,10 +1457,7 @@ return 'drop';
 
             panel.Deactivate += (s, e) =>
             {
-                panel.BeginInvoke(new Action(() =>
-                {
-                    if (!pinned && suppress <= 0 && panel.Visible && Form.ActiveForm != panel) HidePanel();
-                }));
+                panel.BeginInvoke(new Action(AutoHideCheck));
             };
             panel.ResizeDone += () =>
             {
@@ -1484,6 +1481,26 @@ return 'drop';
                 if (keys == (Keys.Control | Keys.Tab)) { if (tabs.Count > 0) Select((selected + 1) % tabs.Count, true); return true; }
                 return false;
             };
+        }
+
+        // Клик мимо окна прячет его. Но если кнопка мыши зажата (тащат файл из Проводника),
+        // ждём, пока её отпустят: бросили файл в окно, и окно остаётся открытым
+        async void AutoHideCheck()
+        {
+            bool waited = false;
+            for (int i = 0; i < 600 && (Control.MouseButtons & MouseButtons.Left) != 0; i++)
+            {
+                waited = true;
+                await Task.Delay(100);
+            }
+            if (pinned || suppress > 0 || !panel.Visible || Form.ActiveForm == panel) return;
+            if (waited && panel.Bounds.Contains(Cursor.Position))
+            {
+                panel.Activate();
+                Native.SetForegroundWindow(panel.Handle);
+                return;
+            }
+            HidePanel();
         }
 
         Size PreferredSize()
