@@ -295,6 +295,16 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         ucc.add(WeakHandler(self), name: "bubbleNotify")
         ucc.addUserScript(WKUserScript(source: notificationJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.customUserAgent = safariUA
+        // Не «усыплять» скрытые вкладки, чтобы сообщения и уведомления приходили, даже когда окно спрятано
+        let prefs = cfg.preferences
+        for key in ["pageVisibilityBasedProcessSuppressionEnabled", "hiddenPageDOMTimerThrottlingEnabled",
+                    "hiddenPageDOMTimerThrottlingAutoIncreases"] {
+            let sel = NSSelectorFromString("_set" + key.prefix(1).uppercased() + key.dropFirst() + ":")
+            if prefs.responds(to: sel) { prefs.setValue(false, forKey: key) }
+        }
+        if webView.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
+            webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -847,7 +857,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     // MARK: Запуск
 
+    var keepAwake: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        // Отключаем App Nap: иначе macOS замораживает спрятанное приложение и сообщения не приходят
+        keepAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                                                          reason: "Получение сообщений в мессенджерах")
         if let bid = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1 {
             NSApp.terminate(nil)
@@ -905,7 +920,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             guard let self = self else { return }
             NSMenu.popUpContextMenu(self.buildMenu(), with: e, for: self.bubbleView)
         }
-        v.onDragEnd = { [weak self] in self?.snapBubble() }
+        v.onDragEnd = { [weak self] in self?.snapBubble(); self?.restorePeeks() }
         v.onDragStart = { [weak self] in self?.hideAllPeeks() }
         v.registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .pdf, .string])
         v.onFileHover = { [weak self] in
@@ -1117,6 +1132,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         }
         if tabs.indices.contains(selected) {
             tabs[selected].hasNew = false
+            clearPeek(tabs[selected].service.id)
             panel.makeFirstResponder(tabs[selected].webView)
         }
         refreshBadges()
@@ -1132,15 +1148,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                 self.panel.orderOut(nil)
                 self.panel.alphaValue = 1
                 if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
-                guard let img = img else { self.genieRunning = false; return }
+                guard let img = img else { self.genieRunning = false; self.restorePeeks(); return }
                 self.genieAnimate(image: img, panelRect: rect, appearing: false) {
                     self.genieRunning = false
+                    self.restorePeeks()
                 }
             }
             return
         }
         panel.orderOut(nil)
         if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
+        restorePeeks()
     }
 
     // Снимок окна: панель вкладок + текущая страница
@@ -1341,6 +1359,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         selected = i
         for (j, t) in tabs.enumerated() { t.webView.isHidden = j != i }
         tabs[i].hasNew = false
+        if panel.isVisible { clearPeek(tabs[i].service.id) }
         d.set(tabs[i].service.id, forKey: "selectedId")
         for case let b as TabButton in tabsStack.arrangedSubviews { b.selected = b.index == i }
         if focus { panel.makeFirstResponder(tabs[i].webView) }
@@ -1354,6 +1373,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         for t in tabs {
             let old = lastUnread[t.service.id] ?? 0
             if t.unread > old && Date().timeIntervalSince(launchTime) > 12 { peek(t) }
+            else if t.unread == 0 && old > 0 && !t.hasNew { clearPeek(t.service.id) }
             else if let p = peeks[t.service.id] { p.view.count = t.unread }
             lastUnread[t.service.id] = t.unread
         }
@@ -1496,10 +1516,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         return NSRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)
     }
 
-    func peek(_ tab: ServiceTab) {
+    // Иконки, которые ждут клика (не исчезают сами)
+    var pendingPeeks: [String] = []
+
+    func peek(_ tab: ServiceTab, bounce: Bool = true) {
         guard peekOn, showBubble, bubbleWindow?.isVisible == true else { return }
         if panel.isVisible && panel.isKeyWindow && currentTab === tab { return }
         let id = tab.service.id
+        if !pendingPeeks.contains(id) { pendingPeeks.append(id) }
+        // Окно открыто: иконка появится, когда оно спрячется
+        if panel.isVisible || genieRunning { return }
         let size: CGFloat = max(44, bubbleSize * 0.8)
         if let p = peeks[id] {
             p.view.image = tab.icon(size: 64)
@@ -1514,7 +1540,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                     p.win.animator().setFrame(f, display: true)
                 }
             })
-            schedulePeekHide(id)
+            _ = bounce
             return
         }
         let used = Set(peeks.values.map { $0.slot })
@@ -1540,7 +1566,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         v.toolTip = tab.service.name
         v.onClick = { [weak self, weak tab] in
             guard let self = self, let tab = tab, let i = self.tabs.firstIndex(where: { $0 === tab }) else { return }
-            self.hidePeek(id)
+            self.clearPeek(id)
             self.select(i, focus: true)
             self.showPanel()
         }
@@ -1561,14 +1587,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                 w.animator().setFrame(target, display: true)
             }
         })
-        schedulePeekHide(id)
     }
 
-    func schedulePeekHide(_ id: String) {
-        peeks[id]?.work?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.hidePeek(id) }
-        peeks[id]?.work = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    // Сообщение прочитано: иконка уходит насовсем
+    func clearPeek(_ id: String) {
+        pendingPeeks.removeAll { $0 == id }
+        hidePeek(id)
+    }
+
+    // Вернуть иконки, которые ещё ждут клика (после закрытия окна или перетаскивания кнопки)
+    func restorePeeks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard !self.panel.isVisible, !self.genieRunning else { return }
+            for id in self.pendingPeeks where self.peeks[id] == nil {
+                if let t = self.tabs.first(where: { $0.service.id == id }) { self.peek(t, bounce: false) }
+            }
+        }
     }
 
     func hidePeek(_ id: String) {
