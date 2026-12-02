@@ -1,0 +1,1718 @@
+// Мессенджеры в кнопке для Mac
+// Плавающая кнопка поверх всех окон. Внутри неё живут веб-версии мессенджеров:
+// Telegram, WhatsApp, Instagram и любые другие. У каждой вкладки свой аккаунт.
+// Разработано produmano.kg. Реклама: Агентство Добрых Дел, https://dobroe.agency/
+
+import AppKit
+import WebKit
+import Carbon
+import ServiceManagement
+import UniformTypeIdentifiers
+import UserNotifications
+
+// MARK: - Константы
+
+let safariUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+
+let adURL = "https://dobroe.agency/"
+let thanksURL = "https://t.me/dobroeagency"
+let boostyURL = "https://boosty.to/gambody"
+let devURL = "https://produmano.kg/"
+
+struct Preset {
+    let name: String; let url: String; let color: String; var width: Double = 460
+}
+
+let presets: [Preset] = [
+    Preset(name: "Telegram", url: "https://web.telegram.org/a/", color: "#2AABEE"),
+    Preset(name: "WhatsApp", url: "https://web.whatsapp.com/", color: "#25D366", width: 1000),
+    Preset(name: "Instagram", url: "https://www.instagram.com/direct/inbox/", color: "#E1306C", width: 540),
+    Preset(name: "ВКонтакте", url: "https://vk.com/im", color: "#0077FF", width: 780),
+    Preset(name: "Messenger", url: "https://www.messenger.com/", color: "#0084FF", width: 900),
+    Preset(name: "LinkedIn", url: "https://www.linkedin.com/messaging/", color: "#0A66C2", width: 900),
+    Preset(name: "Discord", url: "https://discord.com/app", color: "#5865F2", width: 1000),
+    Preset(name: "Slack", url: "https://app.slack.com/client", color: "#4A154B", width: 1000),
+    Preset(name: "Gmail", url: "https://mail.google.com/", color: "#EA4335", width: 1000),
+]
+
+let customColors = ["#FF9500", "#AF52DE", "#34C759", "#FF2D55", "#5AC8FA", "#FFCC00", "#8E8E93"]
+
+// Подмена Notification API: сайты думают, что уведомления разрешены,
+// а мы показываем их как обычные уведомления macOS.
+let notificationJS = """
+(function(){
+  if (window.__bubbleNotif) return; window.__bubbleNotif = true;
+  function send(t, o){ try { window.webkit.messageHandlers.bubbleNotify.postMessage({title: String(t || ''), body: String((o && o.body) || '')}); } catch(e) {} }
+  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; }
+  N.permission = 'granted';
+  N.maxActions = 0;
+  N.requestPermission = function(cb){ if (cb) { try { cb('granted'); } catch(e) {} } return Promise.resolve('granted'); };
+  N.prototype.close = function(){};
+  N.prototype.addEventListener = function(){};
+  N.prototype.removeEventListener = function(){};
+  N.prototype.dispatchEvent = function(){ return true; };
+  try { Object.defineProperty(window, 'Notification', {value: N, writable: true, configurable: true}); } catch(e) { window.Notification = N; }
+  try {
+    if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype) {
+      ServiceWorkerRegistration.prototype.showNotification = function(t, o){ send(t, o); return Promise.resolve(); };
+    }
+  } catch(e) {}
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      var q = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = function(d){
+        if (d && d.name === 'notifications') { return Promise.resolve({state: 'granted', status: 'granted', onchange: null}); }
+        return q(d);
+      };
+    }
+  } catch(e) {}
+})();
+"""
+
+// MARK: - Помощники
+
+extension NSColor {
+    convenience init(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        var v: UInt64 = 0
+        Scanner(string: s).scanHexInt64(&v)
+        self.init(srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
+                  green: CGFloat((v >> 8) & 0xFF) / 255,
+                  blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+}
+
+func openLink(_ s: String) {
+    if let u = URL(string: s) { NSWorkspace.shared.open(u) }
+}
+
+func siteKey(_ host: String?) -> String {
+    guard let h = host?.lowercased() else { return "" }
+    return h.split(separator: ".").suffix(2).joined(separator: ".")
+}
+
+func parseUnread(_ title: String) -> Int {
+    if let r = title.range(of: "\\((\\d+)\\+?\\)", options: .regularExpression) {
+        return Int(title[r].filter { $0.isNumber }) ?? 0
+    }
+    if let r = title.range(of: "^\\d+(?=\\s)", options: .regularExpression) {
+        return Int(title[r]) ?? 0
+    }
+    return 0
+}
+
+let iconColors: [(String, String)] = [
+    ("Красный", "#FF3B30"), ("Оранжевый", "#FF9500"), ("Жёлтый", "#FFCC00"), ("Зелёный", "#34C759"),
+    ("Голубой", "#2AABEE"), ("Синий", "#007AFF"), ("Фиолетовый", "#AF52DE"), ("Розовый", "#FF2D55"),
+    ("Серый", "#8E8E93"), ("Чёрный", "#1C1C1E"),
+]
+
+let iconSymbols: [(String, String)] = [
+    ("Работа", "briefcase.fill"), ("Дом", "house.fill"), ("Личное", "person.fill"),
+    ("Клиенты", "person.2.fill"), ("Семья", "figure.2.and.child.holdinghands"), ("Магазин", "cart.fill"),
+    ("Офис", "building.2.fill"), ("Звезда", "star.fill"), ("Сердце", "heart.fill"),
+    ("Самолёт", "airplane"), ("Чат", "bubble.left.fill"), ("Телефон", "phone.fill"),
+    ("Камера", "camera.fill"), ("Деньги", "dollarsign.circle.fill"), ("Молния", "bolt.fill"),
+]
+
+struct BubbleTheme { let name: String; let c1: String; let c2: String; let fg: String }
+
+let bubbleThemes: [BubbleTheme] = [
+    BubbleTheme(name: "Фиолетово-голубая", c1: "#7B5CFF", c2: "#2AABEE", fg: "#FFFFFF"),
+    BubbleTheme(name: "Голубая (Telegram)", c1: "#37BBFE", c2: "#1D93D2", fg: "#FFFFFF"),
+    BubbleTheme(name: "Зелёная (WhatsApp)", c1: "#25D366", c2: "#128C7E", fg: "#FFFFFF"),
+    BubbleTheme(name: "Розовая (Instagram)", c1: "#F58529", c2: "#C13584", fg: "#FFFFFF"),
+    BubbleTheme(name: "Закат", c1: "#FF9500", c2: "#FF2D55", fg: "#FFFFFF"),
+    BubbleTheme(name: "Мятная", c1: "#5EE7DF", c2: "#3CA0E8", fg: "#FFFFFF"),
+    BubbleTheme(name: "Тёмная", c1: "#48484A", c2: "#1C1C1E", fg: "#FFFFFF"),
+    BubbleTheme(name: "Светлая", c1: "#FFFFFF", c2: "#E5E5EA", fg: "#007AFF"),
+    BubbleTheme(name: "Красная", c1: "#FF6B6B", c2: "#D7263D", fg: "#FFFFFF"),
+]
+
+let bubbleSymbols: [(String, String)] = [
+    ("Два облачка", "bubble.left.and.bubble.right.fill"), ("Облачко", "bubble.left.fill"),
+    ("Облачко с точками", "ellipsis.message.fill"), ("Конверт", "envelope.fill"),
+    ("Самолётик", "paperplane.fill"), ("Телефон", "phone.fill"), ("Звезда", "star.fill"),
+    ("Сердце", "heart.fill"), ("Молния", "bolt.fill"), ("Колокольчик", "bell.fill"),
+    ("Человечки", "person.2.fill"), ("Сетка", "square.grid.2x2.fill"),
+]
+
+func iconsDir() -> URL {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let dir = base.appendingPathComponent("MessengerBubble/icons", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+}
+
+// Сохраняет выбранную картинку квадратом 256x256 (обрезка по центру)
+func saveSquareImage(from url: URL, to dest: URL) -> Bool {
+    guard let src = NSImage(contentsOf: url) else { return false }
+    let side: CGFloat = 256
+    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(side), pixelsHigh: Int(side),
+                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return false }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let sz = src.size
+    let k = max(side / max(sz.width, 1), side / max(sz.height, 1))
+    let w = sz.width * k, h = sz.height * k
+    src.draw(in: NSRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+    NSGraphicsContext.restoreGraphicsState()
+    guard let png = rep.representation(using: .png, properties: [:]) else { return false }
+    return (try? png.write(to: dest)) != nil
+}
+
+func circleImage(_ img: NSImage, size: CGFloat) -> NSImage {
+    return NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
+        NSBezierPath(ovalIn: r).addClip()
+        img.draw(in: r)
+        return true
+    }
+}
+
+func symbolIcon(_ symbol: String, color: String, size: CGFloat) -> NSImage {
+    return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+        NSColor(hex: color).setFill()
+        NSBezierPath(ovalIn: rect).fill()
+        let cfg = NSImage.SymbolConfiguration(pointSize: size * 0.48, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor.white]))
+        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
+            let s = img.size
+            img.draw(in: NSRect(x: rect.midX - s.width / 2, y: rect.midY - s.height / 2, width: s.width, height: s.height))
+        }
+        return true
+    }
+}
+
+func swatch(_ color: String, size: CGFloat = 14) -> NSImage {
+    return NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
+        NSColor(hex: color).setFill()
+        NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill()
+        return true
+    }
+}
+
+func letterIcon(name: String, color: String, size: CGFloat) -> NSImage {
+    return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+        NSColor(hex: color).setFill()
+        NSBezierPath(ovalIn: rect).fill()
+        let letter = String(name.prefix(1)).uppercased()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size * 0.52, weight: .bold),
+            .foregroundColor: NSColor.white,
+        ]
+        let ts = (letter as NSString).size(withAttributes: attrs)
+        (letter as NSString).draw(at: NSPoint(x: rect.midX - ts.width / 2, y: rect.midY - ts.height / 2), withAttributes: attrs)
+        return true
+    }
+}
+
+// MARK: - Модель
+
+struct Service: Codable, Equatable {
+    var id: String
+    var name: String
+    var url: String
+    var color: String
+    var zoom: Double?
+    var width: Double?
+    var height: Double?
+    var iconStyle: String?   // nil = оригинальная, "letter", "symbol:<имя>", "file"
+    var iconColor: String?   // цвет буквы или значка
+    var markColor: String?   // цветная метка на оригинальной иконке
+    var lastURL: String?     // последний открытый чат (Telegram хранит его в адресе)
+}
+
+func defaultWidth(for url: String) -> Double {
+    let host = siteKey(URL(string: url)?.host)
+    return presets.first { siteKey(URL(string: $0.url)?.host) == host }?.width ?? 520
+}
+
+final class Store {
+    static let shared = Store()
+    private let key = "services.v1"
+    var services: [Service] = []
+
+    init() {
+        if let d = UserDefaults.standard.data(forKey: key),
+           let s = try? JSONDecoder().decode([Service].self, from: d) {
+            services = s
+        } else {
+            services = ["Telegram", "WhatsApp", "Instagram"].compactMap { n in presets.first { $0.name == n } }
+                .map { Service(id: UUID().uuidString, name: $0.name, url: $0.url, color: $0.color, zoom: nil, width: nil, height: nil) }
+            save()
+        }
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(services) { UserDefaults.standard.set(d, forKey: key) }
+    }
+}
+
+// MARK: - Слабая ссылка для обработчика сообщений из JS
+
+final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        target?.userContentController(c, didReceive: m)
+    }
+}
+
+// MARK: - Вкладка мессенджера
+
+final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+    var service: Service
+    let webView: WKWebView
+    var unread = 0 { didSet { if unread != oldValue { onChange?() } } }
+    var hasNew = false
+    var favicon: NSImage?
+    var onChange: (() -> Void)?
+    var onURLChange: (() -> Void)?
+    var onNotify: ((ServiceTab, String, String) -> Void)?
+    weak var controller: AppController?
+    private var titleObs: NSKeyValueObservation?
+    private var urlObs: NSKeyValueObservation?
+    private var downloads: [ObjectIdentifier: URL] = [:]
+
+    init(service: Service) {
+        self.service = service
+        let cfg = WKWebViewConfiguration()
+        if #available(macOS 14.0, *), let uuid = UUID(uuidString: service.id) {
+            // Отдельное хранилище: у каждой вкладки свой вход, можно два WhatsApp
+            cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: uuid)
+        } else {
+            cfg.websiteDataStore = WKWebsiteDataStore.default()
+        }
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        let ucc = WKUserContentController()
+        cfg.userContentController = ucc
+        webView = WKWebView(frame: .zero, configuration: cfg)
+        super.init()
+        ucc.add(WeakHandler(self), name: "bubbleNotify")
+        ucc.addUserScript(WKUserScript(source: notificationJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        webView.customUserAgent = safariUA
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        if #available(macOS 13.3, *) { webView.isInspectable = true }
+        if let z = service.zoom { webView.pageZoom = CGFloat(z) }
+        titleObs = webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
+            self?.unread = parseUnread(wv.title ?? "")
+        }
+        urlObs = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
+            guard let self = self, let u = wv.url, let s = u.scheme, s.hasPrefix("http"),
+                  siteKey(u.host) == siteKey(URL(string: self.service.url)?.host) else { return }
+            if self.service.lastURL != u.absoluteString {
+                self.service.lastURL = u.absoluteString
+                self.onURLChange?()
+            }
+        }
+        load()
+        loadFavicon()
+        loadCustomImage()
+    }
+
+    func load() {
+        let s = service.lastURL ?? service.url
+        if let u = URL(string: s) { webView.load(URLRequest(url: u)) }
+    }
+
+    func loadHome() {
+        service.lastURL = nil
+        if let u = URL(string: service.url) { webView.load(URLRequest(url: u)) }
+    }
+
+    func loadFavicon() {
+        let host = siteKey(URL(string: service.url)?.host)
+        guard !host.isEmpty,
+              let u = URL(string: "https://www.google.com/s2/favicons?domain=\(host)&sz=64") else { return }
+        URLSession.shared.dataTask(with: u) { [weak self] data, _, _ in
+            guard let data = data, let img = NSImage(data: data), img.size.width >= 16 else { return }
+            DispatchQueue.main.async {
+                self?.favicon = img
+                self?.onChange?()
+            }
+        }.resume()
+    }
+
+    var customImage: NSImage?
+
+    var customIconURL: URL { iconsDir().appendingPathComponent("\(service.id).png") }
+
+    func loadCustomImage() {
+        customImage = service.iconStyle == "file" ? NSImage(contentsOf: customIconURL) : nil
+    }
+
+    func icon(size: CGFloat) -> NSImage {
+        let style = service.iconStyle ?? ""
+        let color = service.iconColor ?? service.color
+        if style == "letter" {
+            return letterIcon(name: service.name, color: color, size: size)
+        }
+        if style.hasPrefix("symbol:") {
+            return symbolIcon(String(style.dropFirst(7)), color: color, size: size)
+        }
+        if style == "file", let img = customImage {
+            return circleImage(img, size: size)
+        }
+        let base: NSImage = favicon ?? letterIcon(name: service.name, color: service.color, size: size)
+        let mark = service.markColor
+        return NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
+            base.draw(in: r)
+            if let m = mark {
+                let d = r.width * 0.42
+                let dot = NSRect(x: r.maxX - d, y: r.minY, width: d, height: d)
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+                NSColor(hex: m).setFill()
+                NSBezierPath(ovalIn: dot.insetBy(dx: d * 0.16, dy: d * 0.16)).fill()
+            }
+            return true
+        }
+    }
+
+    func logout(then: (() -> Void)? = nil) {
+        let store = webView.configuration.websiteDataStore
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date.distantPast) {
+            then?()
+        }
+    }
+
+    func setZoom(_ z: CGFloat) {
+        let v = min(max(z, 0.5), 2.0)
+        webView.pageZoom = v
+        service.zoom = Double(v)
+    }
+
+    // JS -> уведомление
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let d = m.body as? [String: Any] else { return }
+        let t = d["title"] as? String ?? ""
+        let b = d["body"] as? String ?? ""
+        onNotify?(self, t, b)
+    }
+
+    // Навигация: чужие ссылки открываем в браузере по умолчанию
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
+        if let url = action.request.url, let scheme = url.scheme?.lowercased() {
+            let inside = ["http", "https", "about", "blob", "data", "file", "javascript"]
+            if !inside.contains(scheme) {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            if action.navigationType == .linkActivated,
+               action.targetFrame?.isMainFrame ?? false,
+               siteKey(url.host) != siteKey(URL(string: service.url)?.host) {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        load()
+    }
+
+    // Ссылки в новом окне: в браузер
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url, let s = url.scheme?.lowercased(), s == "http" || s == "https" {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    // Загрузка файлов в чат
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let op = NSOpenPanel()
+        op.allowsMultipleSelection = parameters.allowsMultipleSelection
+        op.canChooseDirectories = parameters.allowsDirectories
+        op.canChooseFiles = true
+        controller?.suppressAutoHide += 1
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+            completionHandler(r == .OK ? op.urls : nil)
+            self?.controller?.suppressAutoHide -= 1
+        }
+        if let w = webView.window, w.isVisible {
+            op.beginSheetModal(for: w, completionHandler: done)
+        } else {
+            done(op.runModal())
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert()
+        a.messageText = service.name
+        a.informativeText = message
+        a.addButton(withTitle: "OK")
+        _ = controller?.runAlert(a) ?? a.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert()
+        a.messageText = service.name
+        a.informativeText = message
+        a.addButton(withTitle: "OK")
+        a.addButton(withTitle: "Отмена")
+        let r = controller?.runAlert(a) ?? a.runModal()
+        completionHandler(r == .alertFirstButtonReturn)
+    }
+
+    // Камера и микрофон для звонков
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.grant)
+    }
+
+    // Скачивание файлов в «Загрузки»
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let name = suggestedFilename.isEmpty ? "file" : suggestedFilename
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var dest = dir.appendingPathComponent(name)
+        var i = 2
+        while FileManager.default.fileExists(atPath: dest.path) {
+            dest = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(i)" : "\(base) \(i).\(ext)")
+            i += 1
+        }
+        downloads[ObjectIdentifier(download)] = dest
+        completionHandler(dest)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let u = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.DownloadFileFinished"), object: u.path)
+        controller?.postSystemNotification(title: "Файл скачан", subtitle: service.name, body: u.lastPathComponent, serviceId: nil)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloads.removeValue(forKey: ObjectIdentifier(download))
+    }
+}
+
+// MARK: - Плавающая кнопка
+
+final class BubbleWindow: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+final class BubbleView: NSView {
+    var theme = bubbleThemes[0] { didSet { needsDisplay = true } }
+    var symbol = bubbleSymbols[0].1 { didSet { needsDisplay = true } }
+    var customImage: NSImage? { didSet { needsDisplay = true } }
+    var badge = 0 { didSet { if badge != oldValue { needsDisplay = true } } }
+    var dot = false { didSet { if dot != oldValue { needsDisplay = true } } }
+    var onClick: (() -> Void)?
+    var onRightClick: ((NSEvent) -> Void)?
+    var onDragEnd: (() -> Void)?
+    private var startMouse = NSPoint.zero
+    private var startOrigin = NSPoint.zero
+    private var dragging = false
+    private var tracking: NSTrackingArea?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+
+    override func mouseEntered(with event: NSEvent) { window?.animator().alphaValue = 1.0 }
+    override func mouseExited(with event: NSEvent) { window?.animator().alphaValue = 0.92 }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let inset = bounds.width * 0.1
+        let circle = bounds.insetBy(dx: inset, dy: inset)
+        let path = NSBezierPath(ovalIn: circle)
+        if let img = customImage {
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            img.draw(in: circle)
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            NSGradient(starting: NSColor(hex: theme.c1), ending: NSColor(hex: theme.c2))?.draw(in: path, angle: -60)
+            let cfg = NSImage.SymbolConfiguration(pointSize: circle.width * 0.36, weight: .semibold)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(hex: theme.fg)]))
+            if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(cfg) {
+                let s = img.size
+                img.draw(in: NSRect(x: circle.midX - s.width / 2, y: circle.midY - s.height / 2, width: s.width, height: s.height))
+            }
+        }
+        (theme.c1 == "#FFFFFF" ? NSColor.black.withAlphaComponent(0.12) : NSColor.white.withAlphaComponent(0.25)).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        if badge > 0 || dot {
+            let text = badge > 99 ? "99+" : (badge > 0 ? "\(badge)" : "")
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+                .foregroundColor: NSColor.white,
+            ]
+            let ts = (text as NSString).size(withAttributes: attrs)
+            let h: CGFloat = text.isEmpty ? 12 : 18
+            let w = max(h, ts.width + 10)
+            let rect = NSRect(x: bounds.maxX - w - 1, y: bounds.maxY - h - 1, width: w, height: h)
+            NSColor(hex: "#FF3B30").setFill()
+            let bp = NSBezierPath(roundedRect: rect, xRadius: h / 2, yRadius: h / 2)
+            bp.fill()
+            NSColor.white.setStroke()
+            bp.lineWidth = 1.5
+            bp.stroke()
+            if !text.isEmpty {
+                (text as NSString).draw(at: NSPoint(x: rect.midX - ts.width / 2, y: rect.midY - ts.height / 2), withAttributes: attrs)
+            }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        startMouse = NSEvent.mouseLocation
+        startOrigin = window?.frame.origin ?? .zero
+        dragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = NSEvent.mouseLocation
+        let dx = p.x - startMouse.x
+        let dy = p.y - startMouse.y
+        if !dragging && hypot(dx, dy) < 4 { return }
+        dragging = true
+        window?.setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if dragging { onDragEnd?() } else { onClick?() }
+        dragging = false
+    }
+
+    override func rightMouseDown(with event: NSEvent) { onRightClick?(event) }
+}
+
+// MARK: - Окно с мессенджерами
+
+final class PopupPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+final class TabButton: NSView {
+    let index: Int
+    weak var tab: ServiceTab?
+    var selected = false { didSet { needsDisplay = true } }
+    var onClick: ((Int) -> Void)?
+    var onMenu: ((Int, NSEvent) -> Void)?
+    var onReorder: (() -> Void)?
+    private var downX: CGFloat = 0
+    private var dragging = false
+
+    init(index: Int, tab: ServiceTab) {
+        self.index = index
+        self.tab = tab
+        super.init(frame: NSRect(x: 0, y: 0, width: 36, height: 34))
+        toolTip = tab.service.name
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 36).isActive = true
+        heightAnchor.constraint(equalToConstant: 34).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if selected {
+            NSColor.controlAccentColor.withAlphaComponent(0.2).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
+        }
+        guard let tab = tab else { return }
+        let s: CGFloat = 22
+        let r = NSRect(x: (bounds.width - s) / 2, y: (bounds.height - s) / 2, width: s, height: s)
+        tab.icon(size: s).draw(in: r)
+        if tab.unread > 0 || tab.hasNew {
+            let text = tab.unread > 99 ? "99+" : (tab.unread > 0 ? "\(tab.unread)" : "")
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 9, weight: .bold),
+                .foregroundColor: NSColor.white,
+            ]
+            let ts = (text as NSString).size(withAttributes: attrs)
+            let h: CGFloat = text.isEmpty ? 8 : 13
+            let w = max(h, ts.width + 6)
+            let br = NSRect(x: bounds.maxX - w, y: bounds.maxY - h, width: w, height: h)
+            NSColor(hex: "#FF3B30").setFill()
+            NSBezierPath(roundedRect: br, xRadius: h / 2, yRadius: h / 2).fill()
+            if !text.isEmpty {
+                (text as NSString).draw(at: NSPoint(x: br.midX - ts.width / 2, y: br.midY - ts.height / 2), withAttributes: attrs)
+            }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        downX = event.locationInWindow.x
+        dragging = false
+    }
+
+    // Перетаскивание вкладки влево-вправо
+    override func mouseDragged(with event: NSEvent) {
+        guard let stack = superview as? NSStackView else { return }
+        if !dragging && abs(event.locationInWindow.x - downX) < 5 { return }
+        if !dragging { dragging = true; alphaValue = 0.6 }
+        let x = stack.convert(event.locationInWindow, from: nil).x
+        let others = stack.arrangedSubviews.filter { $0 !== self }
+        let target = others.filter { $0.frame.midX < x }.count
+        if let cur = stack.arrangedSubviews.firstIndex(where: { $0 === self }), cur != target {
+            stack.removeArrangedSubview(self)
+            stack.insertArrangedSubview(self, at: target)
+            stack.layoutSubtreeIfNeeded()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if dragging {
+            dragging = false
+            alphaValue = 1
+            onReorder?()
+        } else {
+            onClick?(index)
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) { onMenu?(index, event) }
+}
+
+// MARK: - Глобальная горячая клавиша
+
+final class HotKey {
+    private var ref: EventHotKeyRef?
+    static var handlers: [UInt32: () -> Void] = [:]
+    private static var installed = false
+
+    init(keyCode: UInt32, modifiers: UInt32, id: UInt32, handler: @escaping () -> Void) {
+        HotKey.handlers[id] = handler
+        if !HotKey.installed {
+            HotKey.installed = true
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
+                var hk = EventHotKeyID()
+                GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                  nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+                let id = hk.id
+                DispatchQueue.main.async { HotKey.handlers[id]?() }
+                return noErr
+            }, 1, &spec, nil, nil)
+        }
+        let hkID = EventHotKeyID(signature: OSType(0x4D534742), id: id)
+        RegisterEventHotKey(keyCode, modifiers, hkID, GetApplicationEventTarget(), 0, &ref)
+    }
+}
+
+// MARK: - Приложение
+
+final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
+    let store = Store.shared
+    var tabs: [ServiceTab] = []
+    var selected = 0
+    var pinned = false { didSet { updatePinButton() } }
+    var suppressAutoHide = 0
+
+    var bubbleWindow: BubbleWindow!
+    var bubbleView: BubbleView!
+    var panel: PopupPanel!
+    let tabsStack = NSStackView()
+    let container = NSView()
+    let emptyLabel = NSTextField(labelWithString: "Нажмите + и добавьте мессенджер")
+    var pinButton: NSButton!
+    var hotKey: HotKey?
+
+    let d = UserDefaults.standard
+
+    var bubbleSize: CGFloat {
+        get { let v = d.double(forKey: "bubbleSize"); return v > 0 ? CGFloat(v) : 64 }
+        set { d.set(Double(newValue), forKey: "bubbleSize") }
+    }
+    var notificationsOn: Bool {
+        get { d.object(forKey: "notifications") as? Bool ?? true }
+        set { d.set(newValue, forKey: "notifications") }
+    }
+    var showBubble: Bool {
+        get { d.object(forKey: "showBubble") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showBubble") }
+    }
+
+    // MARK: Запуск
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        if let bid = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1 {
+            NSApp.terminate(nil)
+            return
+        }
+        setupMainMenu()
+        setupPanel()
+        tabs = store.services.map { makeTab($0) }
+        for t in tabs { addWebView(t) }
+        rebuildTabs()
+        let savedId = d.string(forKey: "selectedId")
+        select(tabs.firstIndex { $0.service.id == savedId } ?? 0, focus: false)
+        setupBubble()
+
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+
+        hotKey = HotKey(keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(controlKey | optionKey), id: 1) { [weak self] in
+            self?.togglePanel()
+        }
+
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+
+        if !d.bool(forKey: "didFirstLaunch") {
+            d.set(true, forKey: "didFirstLaunch")
+            try? SMAppService.mainApp.register()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.showPanel() }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return false
+    }
+
+    // MARK: Кнопка
+
+    func setupBubble() {
+        let s = bubbleSize
+        let w = BubbleWindow(contentRect: NSRect(x: 0, y: 0, width: s, height: s),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = true
+        w.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        w.canHide = false
+        w.isReleasedWhenClosed = false
+        w.alphaValue = 0.92
+        let v = BubbleView(frame: NSRect(x: 0, y: 0, width: s, height: s))
+        v.autoresizingMask = [.width, .height]
+        v.onClick = { [weak self] in self?.togglePanel() }
+        v.onRightClick = { [weak self] e in
+            guard let self = self else { return }
+            NSMenu.popUpContextMenu(self.buildMenu(), with: e, for: self.bubbleView)
+        }
+        v.onDragEnd = { [weak self] in self?.snapBubble() }
+        w.contentView = v
+        bubbleWindow = w
+        bubbleView = v
+        applyBubbleLook()
+        placeBubble()
+        if showBubble { w.orderFrontRegardless() }
+        refreshBadges()
+    }
+
+    func defaultBubbleOrigin() -> NSPoint {
+        let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        return NSPoint(x: vf.maxX - bubbleSize - 16, y: vf.minY + 140)
+    }
+
+    func placeBubble() {
+        var o = defaultBubbleOrigin()
+        if let s = d.string(forKey: "bubbleOrigin") {
+            let p = NSPointFromString(s)
+            let r = NSRect(origin: p, size: NSSize(width: bubbleSize, height: bubbleSize))
+            if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(r) }) { o = p }
+        }
+        bubbleWindow.setFrame(NSRect(origin: o, size: NSSize(width: bubbleSize, height: bubbleSize)), display: true)
+        snapBubble()
+    }
+
+    func snapBubble() {
+        var f = bubbleWindow.frame
+        let center = NSPoint(x: f.midX, y: f.midY)
+        let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        let vf = screen.visibleFrame
+        f.origin.x = min(max(f.origin.x, vf.minX + 2), vf.maxX - f.width - 2)
+        f.origin.y = min(max(f.origin.y, vf.minY + 2), vf.maxY - f.height - 2)
+        bubbleWindow.setFrameOrigin(f.origin)
+        d.set(NSStringFromPoint(f.origin), forKey: "bubbleOrigin")
+    }
+
+    @objc func screensChanged() {
+        guard bubbleWindow != nil else { return }
+        placeBubble()
+    }
+
+    func setBubbleSize(_ s: CGFloat) {
+        let old = bubbleWindow.frame
+        bubbleSize = s
+        let f = NSRect(x: old.midX - s / 2, y: old.midY - s / 2, width: s, height: s)
+        bubbleWindow.setFrame(f, display: true)
+        bubbleView.needsDisplay = true
+        snapBubble()
+    }
+
+    // MARK: Окно
+
+    func setupPanel() {
+        let w = d.double(forKey: "panelW") > 0 ? d.double(forKey: "panelW") : 440
+        let h = d.double(forKey: "panelH") > 0 ? d.double(forKey: "panelH") : 680
+        let p = PopupPanel(contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+                           styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                           backing: .buffered, defer: false)
+        p.titleVisibility = .hidden
+        p.titlebarAppearsTransparent = true
+        p.title = "Мессенджеры"
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            p.standardWindowButton(b)?.isHidden = true
+        }
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
+        p.isFloatingPanel = true
+        p.minSize = NSSize(width: 360, height: 420)
+        p.delegate = self
+
+        let root = NSVisualEffectView()
+        root.material = .windowBackground
+        root.blendingMode = .behindWindow
+        root.state = .active
+        p.contentView = root
+
+        tabsStack.orientation = .horizontal
+        tabsStack.spacing = 2
+        tabsStack.setHuggingPriority(.defaultHigh, for: .horizontal)
+
+        let addBtn = iconButton("plus", "Добавить мессенджер", #selector(addButtonClicked(_:)))
+        let reloadBtn = iconButton("arrow.clockwise", "Обновить страницу (⌘R)", #selector(reloadAction))
+        pinButton = iconButton("pin", "Закрепить окно: не прятать при клике мимо", #selector(togglePin))
+        let moreBtn = iconButton("ellipsis.circle", "Меню и настройки", #selector(moreClicked(_:)))
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+
+        let bar = NSStackView(views: [tabsStack, addBtn, spacer, reloadBtn, pinButton, moreBtn])
+        bar.orientation = .horizontal
+        bar.distribution = .fill
+        bar.alignment = .centerY
+        bar.spacing = 4
+        bar.translatesAutoresizingMaskIntoConstraints = false
+
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
+        container.layer?.cornerRadius = 8
+        container.layer?.masksToBounds = true
+
+        emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.alignment = .center
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        root.addSubview(bar)
+        root.addSubview(container)
+        root.addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: root.topAnchor, constant: 4),
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            bar.heightAnchor.constraint(equalToConstant: 36),
+            container.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 4),
+            container.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 6),
+            container.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -6),
+            container.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -6),
+            emptyLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        ])
+        panel = p
+    }
+
+    func iconButton(_ symbol: String, _ tip: String, _ action: Selector) -> NSButton {
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) ?? NSImage()
+        let b = NSButton(image: img, target: self, action: action)
+        b.isBordered = false
+        b.toolTip = tip
+        b.imageScaling = .scaleProportionallyDown
+        b.setContentHuggingPriority(.required, for: .horizontal)
+        b.translatesAutoresizingMaskIntoConstraints = false
+        b.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        b.heightAnchor.constraint(equalToConstant: 26).isActive = true
+        return b
+    }
+
+    func updatePinButton() {
+        pinButton?.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: nil)
+        pinButton?.contentTintColor = pinned ? .controlAccentColor : nil
+    }
+
+    func preferredSize() -> NSSize {
+        let fallbackH = d.double(forKey: "panelH") > 0 ? d.double(forKey: "panelH") : 680
+        guard let t = currentTab else { return panel.frame.size }
+        let w = t.service.width ?? defaultWidth(for: t.service.url)
+        let h = t.service.height ?? max(fallbackH, 680)
+        return NSSize(width: w, height: h)
+    }
+
+    func positionPanel(animate: Bool = false) {
+        let b = bubbleWindow.frame
+        let screen = bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        let vf = screen.visibleFrame
+        var size = preferredSize()
+        size.width = min(size.width, vf.width - 20)
+        size.height = min(size.height, vf.height - 20)
+        let gap: CGFloat = 8
+        var x: CGFloat
+        if showBubble {
+            x = b.midX > vf.midX ? b.minX - gap - size.width : b.maxX + gap
+        } else {
+            x = vf.maxX - size.width - 20
+        }
+        var y = showBubble ? b.maxY - size.height : vf.maxY - size.height - 20
+        x = min(max(x, vf.minX + 10), vf.maxX - size.width - 10)
+        y = min(max(y, vf.minY + 10), vf.maxY - size.height - 10)
+        panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true, animate: animate)
+    }
+
+    func showPanel() {
+        if !panel.isVisible { positionPanel() }
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        if tabs.indices.contains(selected) {
+            tabs[selected].hasNew = false
+            panel.makeFirstResponder(tabs[selected].webView)
+        }
+        refreshBadges()
+    }
+
+    func hidePanel(restoreFocus: Bool) {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
+    }
+
+    func togglePanel() {
+        if panel.isVisible && panel.isKeyWindow { hidePanel(restoreFocus: true) } else { showPanel() }
+    }
+
+    func windowDidResignKey(_ n: Notification) {
+        guard (n.object as? NSWindow) === panel else { return }
+        DispatchQueue.main.async {
+            if !self.pinned && self.suppressAutoHide <= 0 && !self.panel.isKeyWindow
+                && NSApp.modalWindow == nil && self.panel.attachedSheet == nil {
+                self.hidePanel(restoreFocus: false)
+            }
+        }
+    }
+
+    func windowDidEndLiveResize(_ n: Notification) {
+        guard (n.object as? NSWindow) === panel else { return }
+        d.set(Double(panel.frame.height), forKey: "panelH")
+        if tabs.indices.contains(selected) {
+            tabs[selected].service.width = Double(panel.frame.width)
+            tabs[selected].service.height = Double(panel.frame.height)
+            saveServices()
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        hidePanel(restoreFocus: true)
+        return false
+    }
+
+    // MARK: Вкладки
+
+    func makeTab(_ s: Service) -> ServiceTab {
+        let t = ServiceTab(service: s)
+        t.controller = self
+        t.onChange = { [weak self] in self?.refreshBadges() }
+        t.onURLChange = { [weak self] in self?.saveServicesSoon() }
+        t.onNotify = { [weak self] tab, title, body in self?.handleWebNotification(tab: tab, title: title, body: body) }
+        return t
+    }
+
+    func addWebView(_ t: ServiceTab) {
+        container.addSubview(t.webView)
+        NSLayoutConstraint.activate([
+            t.webView.topAnchor.constraint(equalTo: container.topAnchor),
+            t.webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            t.webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            t.webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        ])
+        t.webView.isHidden = true
+    }
+
+    private var saveWork: DispatchWorkItem?
+    func saveServicesSoon() {
+        saveWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.saveServices() }
+        saveWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
+    }
+
+    func saveServices() {
+        store.services = tabs.map { $0.service }
+        store.save()
+    }
+
+    func rebuildTabs() {
+        for v in tabsStack.arrangedSubviews { tabsStack.removeArrangedSubview(v); v.removeFromSuperview() }
+        for (i, t) in tabs.enumerated() {
+            let b = TabButton(index: i, tab: t)
+            b.selected = i == selected
+            b.onClick = { [weak self] idx in self?.select(idx, focus: true) }
+            b.onReorder = { [weak self] in self?.applyDragOrder() }
+            b.onMenu = { [weak self, weak b] idx, e in
+                guard let self = self, let b = b else { return }
+                NSMenu.popUpContextMenu(self.tabMenu(idx), with: e, for: b)
+            }
+            tabsStack.addArrangedSubview(b)
+        }
+        emptyLabel.isHidden = !tabs.isEmpty
+    }
+
+    func select(_ i: Int, focus: Bool) {
+        guard tabs.indices.contains(i) else { emptyLabel.isHidden = !tabs.isEmpty; return }
+        selected = i
+        for (j, t) in tabs.enumerated() { t.webView.isHidden = j != i }
+        if panel.isVisible && panel.frame.size != preferredSize() { positionPanel(animate: true) }
+        tabs[i].hasNew = false
+        d.set(tabs[i].service.id, forKey: "selectedId")
+        for case let b as TabButton in tabsStack.arrangedSubviews { b.selected = b.index == i }
+        if focus { panel.makeFirstResponder(tabs[i].webView) }
+        refreshBadges()
+    }
+
+    var currentTab: ServiceTab? { tabs.indices.contains(selected) ? tabs[selected] : nil }
+
+    func refreshBadges() {
+        let total = tabs.reduce(0) { $0 + $1.unread }
+        bubbleView?.badge = total
+        bubbleView?.dot = total == 0 && tabs.contains { $0.hasNew }
+        for v in tabsStack.arrangedSubviews { v.needsDisplay = true }
+    }
+
+    func uniqueName(_ base: String) -> String {
+        let names = Set(tabs.map { $0.service.name })
+        if !names.contains(base) { return base }
+        var i = 2
+        while names.contains("\(base) \(i)") { i += 1 }
+        return "\(base) \(i)"
+    }
+
+    func addService(name: String, url: String, color: String) {
+        let s = Service(id: UUID().uuidString, name: uniqueName(name), url: url, color: color, zoom: nil, width: nil, height: nil)
+        let t = makeTab(s)
+        tabs.append(t)
+        addWebView(t)
+        saveServices()
+        rebuildTabs()
+        select(tabs.count - 1, focus: true)
+        showPanel()
+    }
+
+    func removeService(_ i: Int) {
+        guard tabs.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Удалить «\(tabs[i].service.name)»?"
+        a.informativeText = "Вкладка исчезнет, вход в аккаунт на этой вкладке будет сброшен."
+        a.addButton(withTitle: "Удалить")
+        a.addButton(withTitle: "Отмена")
+        guard runAlert(a) == .alertFirstButtonReturn else { return }
+        let t = tabs.remove(at: i)
+        t.webView.stopLoading()
+        t.webView.removeFromSuperview()
+        if #available(macOS 14.0, *) { t.logout() }
+        saveServices()
+        rebuildTabs()
+        select(min(selected, max(tabs.count - 1, 0)), focus: true)
+        refreshBadges()
+    }
+
+    func renameService(_ i: Int) {
+        guard tabs.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Название вкладки"
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        f.stringValue = tabs[i].service.name
+        a.accessoryView = f
+        a.addButton(withTitle: "Сохранить")
+        a.addButton(withTitle: "Отмена")
+        a.window.initialFirstResponder = f
+        guard runAlert(a) == .alertFirstButtonReturn else { return }
+        let n = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        tabs[i].service.name = n
+        saveServices()
+        rebuildTabs()
+        select(selected, focus: false)
+    }
+
+    func applyDragOrder() {
+        let order = tabsStack.arrangedSubviews.compactMap { ($0 as? TabButton)?.tab }
+        guard order.count == tabs.count else { rebuildTabs(); return }
+        let cur = currentTab
+        tabs = order
+        saveServices()
+        // Перестраиваем после завершения события мыши
+        DispatchQueue.main.async {
+            self.rebuildTabs()
+            self.select(self.tabs.firstIndex { $0 === cur } ?? 0, focus: false)
+        }
+    }
+
+    func moveService(_ i: Int, by delta: Int) {
+        let j = i + delta
+        guard tabs.indices.contains(i), tabs.indices.contains(j) else { return }
+        let cur = tabs[selected]
+        tabs.swapAt(i, j)
+        saveServices()
+        rebuildTabs()
+        select(tabs.firstIndex { $0 === cur } ?? 0, focus: false)
+    }
+
+    func logoutService(_ i: Int) {
+        guard tabs.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Выйти из аккаунта на вкладке «\(tabs[i].service.name)»?"
+        if #available(macOS 14.0, *) {
+            a.informativeText = "Данные входа этой вкладки будут удалены. Другие вкладки не затронуты."
+        } else {
+            a.informativeText = "На macOS 13 все вкладки делят одно хранилище, поэтому выход затронет все сайты."
+        }
+        a.addButton(withTitle: "Выйти")
+        a.addButton(withTitle: "Отмена")
+        guard runAlert(a) == .alertFirstButtonReturn else { return }
+        let t = tabs[i]
+        t.logout { t.loadHome() }
+    }
+
+    // MARK: Уведомления
+
+    func handleWebNotification(tab: ServiceTab, title: String, body: String) {
+        let visible = panel.isVisible && panel.isKeyWindow && currentTab === tab
+        if visible { return }
+        tab.hasNew = true
+        refreshBadges()
+        pulseBubble()
+        guard notificationsOn else { return }
+        postSystemNotification(title: title.isEmpty ? tab.service.name : title,
+                               subtitle: title.isEmpty ? "" : tab.service.name,
+                               body: body, serviceId: tab.service.id)
+    }
+
+    func postSystemNotification(title: String, subtitle: String, body: String, serviceId: String?) {
+        let c = UNMutableNotificationContent()
+        c.title = title
+        if !subtitle.isEmpty { c.subtitle = subtitle }
+        c.body = body
+        c.sound = .default
+        if let sid = serviceId { c.userInfo = ["sid": sid] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+
+    func pulseBubble() {
+        guard let v = bubbleView else { return }
+        v.wantsLayer = true
+        guard let layer = v.layer else { return }
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 1.0
+        a.toValue = 0.4
+        a.duration = 0.25
+        a.autoreverses = true
+        a.repeatCount = 2
+        layer.add(a, forKey: "pulse")
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let sid = response.notification.request.content.userInfo["sid"] as? String
+        DispatchQueue.main.async {
+            if let sid = sid, let i = self.tabs.firstIndex(where: { $0.service.id == sid }) {
+                self.select(i, focus: true)
+            }
+            self.showPanel()
+        }
+        completionHandler()
+    }
+
+    // MARK: Диалоги
+
+    func runAlert(_ a: NSAlert) -> NSApplication.ModalResponse {
+        suppressAutoHide += 1
+        NSApp.activate(ignoringOtherApps: true)
+        let r = a.runModal()
+        suppressAutoHide -= 1
+        return r
+    }
+
+    func addCustom() {
+        let a = NSAlert()
+        a.messageText = "Свой сайт"
+        a.informativeText = "Любой веб-мессенджер или сервис. Укажите название и адрес."
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 56))
+        let nameF = NSTextField(frame: NSRect(x: 0, y: 32, width: 300, height: 24))
+        nameF.placeholderString = "Название, например MAX"
+        let urlF = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        urlF.placeholderString = "Адрес, например web.max.ru"
+        v.addSubview(nameF)
+        v.addSubview(urlF)
+        a.accessoryView = v
+        a.addButton(withTitle: "Добавить")
+        a.addButton(withTitle: "Отмена")
+        a.window.initialFirstResponder = nameF
+        guard runAlert(a) == .alertFirstButtonReturn else { return }
+        var u = urlF.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if u.isEmpty { return }
+        if !u.lowercased().hasPrefix("http") { u = "https://" + u }
+        guard let host = URL(string: u)?.host else { return }
+        var n = nameF.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if n.isEmpty { n = host.replacingOccurrences(of: "www.", with: "") }
+        let color = customColors[Int(UInt(bitPattern: host.hashValue) % UInt(customColors.count))]
+        addService(name: n, url: u, color: color)
+    }
+
+    // MARK: Меню
+
+    func addMenu() -> NSMenu {
+        let m = NSMenu()
+        for (i, p) in presets.enumerated() {
+            let it = NSMenuItem(title: p.name, action: #selector(addPresetAction(_:)), keyEquivalent: "")
+            it.tag = i
+            it.target = self
+            it.image = letterIcon(name: p.name, color: p.color, size: 16)
+            m.addItem(it)
+        }
+        m.addItem(.separator())
+        let c = NSMenuItem(title: "Свой сайт…", action: #selector(addCustomAction), keyEquivalent: "")
+        c.target = self
+        m.addItem(c)
+        if #available(macOS 14.0, *) {
+            m.addItem(.separator())
+            let hint = NSMenuItem(title: "Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт", action: nil, keyEquivalent: "")
+            hint.isEnabled = false
+            m.addItem(hint)
+        }
+        return m
+    }
+
+    func tabMenu(_ i: Int) -> NSMenu {
+        let m = NSMenu()
+        func item(_ title: String, _ sel: Selector) {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            it.tag = i
+            it.target = self
+            m.addItem(it)
+        }
+        item("Обновить", #selector(reloadTabAction(_:)))
+        item("Открыть главную страницу", #selector(homeTabAction(_:)))
+        item("Переименовать…", #selector(renameTabAction(_:)))
+        let iconItem = NSMenuItem(title: "Иконка", action: nil, keyEquivalent: "")
+        iconItem.submenu = iconMenu(i)
+        m.addItem(iconItem)
+        m.addItem(.separator())
+        if i > 0 { item("Сдвинуть влево", #selector(moveLeftAction(_:))) }
+        if i < tabs.count - 1 { item("Сдвинуть вправо", #selector(moveRightAction(_:))) }
+        m.addItem(.separator())
+        item("Выйти из аккаунта…", #selector(logoutTabAction(_:)))
+        item("Удалить вкладку…", #selector(removeTabAction(_:)))
+        return m
+    }
+
+    func iconMenu(_ i: Int) -> NSMenu {
+        let m = NSMenu()
+        guard tabs.indices.contains(i) else { return m }
+        let sv = tabs[i].service
+        let style = sv.iconStyle ?? ""
+        let color = sv.iconColor ?? sv.color
+        func opt(_ title: String, _ img: NSImage?, _ payload: [String: String], on: Bool, in menu: NSMenu) {
+            let it = NSMenuItem(title: title, action: #selector(iconChoiceAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.image = img
+            it.state = on ? .on : .off
+            var p = payload
+            p["i"] = String(i)
+            it.representedObject = p
+            menu.addItem(it)
+        }
+        opt("Оригинальная", nil, ["style": ""], on: style.isEmpty && sv.markColor == nil, in: m)
+
+        let markItem = NSMenuItem(title: "Оригинальная с цветной меткой", action: nil, keyEquivalent: "")
+        let mm = NSMenu()
+        for (n, c) in iconColors {
+            opt(n, swatch(c), ["style": "", "mark": c], on: style.isEmpty && sv.markColor == c, in: mm)
+        }
+        markItem.submenu = mm
+        m.addItem(markItem)
+        m.addItem(.separator())
+
+        opt("Буква «\(String(sv.name.prefix(1)).uppercased())»", letterIcon(name: sv.name, color: color, size: 16),
+            ["style": "letter"], on: style == "letter", in: m)
+
+        let symItem = NSMenuItem(title: "Значок", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        for (n, sym) in iconSymbols {
+            opt(n, symbolIcon(sym, color: color, size: 16), ["style": "symbol:" + sym], on: style == "symbol:" + sym, in: sm)
+        }
+        symItem.submenu = sm
+        m.addItem(symItem)
+
+        let colItem = NSMenuItem(title: "Цвет буквы или значка", action: nil, keyEquivalent: "")
+        let cm = NSMenu()
+        for (n, c) in iconColors {
+            opt(n, swatch(c), ["color": c], on: color == c, in: cm)
+        }
+        colItem.submenu = cm
+        m.addItem(colItem)
+        m.addItem(.separator())
+        opt("Своя картинка…", nil, ["file": "1"], on: style == "file", in: m)
+        return m
+    }
+
+    @objc func iconChoiceAction(_ s: NSMenuItem) {
+        guard let p = s.representedObject as? [String: String], let i = Int(p["i"] ?? ""),
+              tabs.indices.contains(i) else { return }
+        let t = tabs[i]
+        if p["file"] != nil {
+            let op = NSOpenPanel()
+            op.allowedContentTypes = [.image]
+            op.allowsMultipleSelection = false
+            op.message = "Выберите картинку для иконки вкладки «\(t.service.name)»"
+            suppressAutoHide += 1
+            NSApp.activate(ignoringOtherApps: true)
+            let r = op.runModal()
+            suppressAutoHide -= 1
+            guard r == .OK, let url = op.url, saveSquareImage(from: url, to: t.customIconURL) else { return }
+            t.service.iconStyle = "file"
+            t.service.markColor = nil
+        } else if let c = p["color"] {
+            t.service.iconColor = c
+            if (t.service.iconStyle ?? "").isEmpty || t.service.iconStyle == "file" { t.service.iconStyle = "letter" }
+        } else if let st = p["style"] {
+            t.service.iconStyle = st.isEmpty ? nil : st
+            t.service.markColor = st.isEmpty ? p["mark"] : nil
+        }
+        t.loadCustomImage()
+        saveServices()
+        rebuildTabs()
+        select(selected, focus: false)
+    }
+
+    // Вид плавающей кнопки
+    var bubbleCustomURL: URL { iconsDir().appendingPathComponent("bubble.png") }
+
+    func applyBubbleLook() {
+        guard let v = bubbleView else { return }
+        let ti = d.integer(forKey: "bubbleTheme")
+        v.theme = bubbleThemes.indices.contains(ti) ? bubbleThemes[ti] : bubbleThemes[0]
+        v.symbol = d.string(forKey: "bubbleSymbol") ?? bubbleSymbols[0].1
+        v.customImage = d.bool(forKey: "bubbleCustom") ? NSImage(contentsOf: bubbleCustomURL) : nil
+    }
+
+    func bubbleLookMenu() -> NSMenu {
+        let m = NSMenu()
+        let custom = d.bool(forKey: "bubbleCustom")
+        let ti = d.integer(forKey: "bubbleTheme")
+        let sym = d.string(forKey: "bubbleSymbol") ?? bubbleSymbols[0].1
+
+        let colorItem = NSMenuItem(title: "Цвет", action: nil, keyEquivalent: "")
+        let cm = NSMenu()
+        for (i, th) in bubbleThemes.enumerated() {
+            let it = NSMenuItem(title: th.name, action: #selector(bubbleThemeAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            it.state = !custom && i == ti ? .on : .off
+            it.image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
+                NSGradient(starting: NSColor(hex: th.c1), ending: NSColor(hex: th.c2))?.draw(in: NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)), angle: -60)
+                return true
+            }
+            cm.addItem(it)
+        }
+        colorItem.submenu = cm
+        m.addItem(colorItem)
+
+        let symItem = NSMenuItem(title: "Значок", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        for (i, (n, s)) in bubbleSymbols.enumerated() {
+            let it = NSMenuItem(title: n, action: #selector(bubbleSymbolAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            it.state = !custom && s == sym ? .on : .off
+            it.image = NSImage(systemSymbolName: s, accessibilityDescription: nil)
+            sm.addItem(it)
+        }
+        symItem.submenu = sm
+        m.addItem(symItem)
+        m.addItem(.separator())
+        let f = NSMenuItem(title: "Своя картинка…", action: #selector(bubbleFileAction), keyEquivalent: "")
+        f.target = self
+        f.state = custom ? .on : .off
+        m.addItem(f)
+        let r = NSMenuItem(title: "Вернуть как было", action: #selector(bubbleResetAction), keyEquivalent: "")
+        r.target = self
+        m.addItem(r)
+        return m
+    }
+
+    @objc func bubbleThemeAction(_ s: NSMenuItem) {
+        d.set(s.tag, forKey: "bubbleTheme")
+        d.set(false, forKey: "bubbleCustom")
+        applyBubbleLook()
+    }
+
+    @objc func bubbleSymbolAction(_ s: NSMenuItem) {
+        guard bubbleSymbols.indices.contains(s.tag) else { return }
+        d.set(bubbleSymbols[s.tag].1, forKey: "bubbleSymbol")
+        d.set(false, forKey: "bubbleCustom")
+        applyBubbleLook()
+    }
+
+    @objc func bubbleFileAction() {
+        let op = NSOpenPanel()
+        op.allowedContentTypes = [.image]
+        op.allowsMultipleSelection = false
+        op.message = "Выберите картинку для плавающей кнопки"
+        suppressAutoHide += 1
+        NSApp.activate(ignoringOtherApps: true)
+        let r = op.runModal()
+        suppressAutoHide -= 1
+        guard r == .OK, let url = op.url, saveSquareImage(from: url, to: bubbleCustomURL) else { return }
+        d.set(true, forKey: "bubbleCustom")
+        applyBubbleLook()
+    }
+
+    @objc func bubbleResetAction() {
+        d.removeObject(forKey: "bubbleTheme")
+        d.removeObject(forKey: "bubbleSymbol")
+        d.set(false, forKey: "bubbleCustom")
+        applyBubbleLook()
+    }
+
+    func buildMenu() -> NSMenu {
+        let m = NSMenu()
+        let open = NSMenuItem(title: panel.isVisible ? "Спрятать окно  ⌃⌥M" : "Открыть окно  ⌃⌥M", action: #selector(togglePanelAction), keyEquivalent: "")
+        open.target = self
+        m.addItem(open)
+        m.addItem(.separator())
+
+        for (i, t) in tabs.enumerated() {
+            let title = t.unread > 0 ? "\(t.service.name)  (\(t.unread))" : t.service.name
+            let it = NSMenuItem(title: title, action: #selector(openTabAction(_:)), keyEquivalent: "")
+            it.tag = i
+            it.target = self
+            it.image = t.icon(size: 16)
+            m.addItem(it)
+        }
+        let add = NSMenuItem(title: "Добавить мессенджер", action: nil, keyEquivalent: "")
+        add.submenu = addMenu()
+        m.addItem(add)
+        m.addItem(.separator())
+
+        let notif = NSMenuItem(title: "Уведомления", action: #selector(toggleNotifications), keyEquivalent: "")
+        notif.target = self
+        notif.state = notificationsOn ? .on : .off
+        m.addItem(notif)
+
+        let login = NSMenuItem(title: "Запускать при входе в систему", action: #selector(toggleLogin), keyEquivalent: "")
+        login.target = self
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        m.addItem(login)
+
+        let show = NSMenuItem(title: "Показывать плавающую кнопку", action: #selector(toggleBubble), keyEquivalent: "")
+        show.target = self
+        show.state = showBubble ? .on : .off
+        m.addItem(show)
+
+        let lookItem = NSMenuItem(title: "Вид кнопки", action: nil, keyEquivalent: "")
+        lookItem.submenu = bubbleLookMenu()
+        m.addItem(lookItem)
+
+        let sizeItem = NSMenuItem(title: "Размер кнопки", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        for (title, s) in [("Маленькая", 48), ("Средняя", 64), ("Большая", 80)] {
+            let it = NSMenuItem(title: title, action: #selector(sizeAction(_:)), keyEquivalent: "")
+            it.tag = s
+            it.target = self
+            it.state = Int(bubbleSize) == s ? .on : .off
+            sm.addItem(it)
+        }
+        sizeItem.submenu = sm
+        m.addItem(sizeItem)
+
+        m.addItem(.separator())
+        func link(_ title: String, _ sel: Selector) {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            it.target = self
+            m.addItem(it)
+        }
+        link("Реклама: Агентство Добрых Дел - dobroe.agency", #selector(openAd))
+        link("Сказать спасибо в Telegram", #selector(openThanks))
+        link("Поддержать на Boosty", #selector(openBoosty))
+        link("Разработано produmano.kg", #selector(openDev))
+        m.addItem(.separator())
+        let q = NSMenuItem(title: "Выйти из программы", action: #selector(quitAction), keyEquivalent: "")
+        q.target = self
+        m.addItem(q)
+        return m
+    }
+
+    func setupMainMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let appMenu = NSMenu()
+        let hide = NSMenuItem(title: "Спрятать окно", action: #selector(hidePanelAction), keyEquivalent: "w")
+        hide.target = self
+        appMenu.addItem(hide)
+        let q = NSMenuItem(title: "Выйти", action: #selector(quitAction), keyEquivalent: "q")
+        q.target = self
+        appMenu.addItem(q)
+        appItem.submenu = appMenu
+
+        let editItem = NSMenuItem()
+        main.addItem(editItem)
+        let edit = NSMenu(title: "Правка")
+        edit.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Копировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Выделить всё", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+
+        let viewItem = NSMenuItem()
+        main.addItem(viewItem)
+        let view = NSMenu(title: "Вид")
+        func add(_ title: String, _ sel: Selector, _ key: String, tag: Int = 0) {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: key)
+            it.target = self
+            it.tag = tag
+            view.addItem(it)
+        }
+        add("Обновить", #selector(reloadAction), "r")
+        add("Увеличить", #selector(zoomInAction), "=")
+        add("Уменьшить", #selector(zoomOutAction), "-")
+        add("Обычный размер", #selector(zoomResetAction), "0")
+        for n in 1...9 { add("Вкладка \(n)", #selector(selectByKeyAction(_:)), "\(n)", tag: n - 1) }
+        viewItem.submenu = view
+
+        NSApp.mainMenu = main
+    }
+
+    // MARK: Действия
+
+    @objc func togglePanelAction() { togglePanel() }
+    @objc func hidePanelAction() { hidePanel(restoreFocus: true) }
+    @objc func togglePin() { pinned.toggle() }
+    @objc func reloadAction() { currentTab?.webView.reload() }
+    @objc func zoomInAction() { if let t = currentTab { t.setZoom(t.webView.pageZoom + 0.1); saveServices() } }
+    @objc func zoomOutAction() { if let t = currentTab { t.setZoom(t.webView.pageZoom - 0.1); saveServices() } }
+    @objc func zoomResetAction() { if let t = currentTab { t.setZoom(1.0); saveServices() } }
+    @objc func selectByKeyAction(_ s: NSMenuItem) { select(s.tag, focus: true) }
+
+    @objc func addButtonClicked(_ sender: NSButton) {
+        addMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc func moreClicked(_ sender: NSButton) {
+        buildMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc func addPresetAction(_ s: NSMenuItem) {
+        guard presets.indices.contains(s.tag) else { return }
+        let p = presets[s.tag]
+        addService(name: p.name, url: p.url, color: p.color)
+    }
+
+    @objc func addCustomAction() { addCustom() }
+    @objc func openTabAction(_ s: NSMenuItem) { select(s.tag, focus: true); showPanel() }
+    @objc func reloadTabAction(_ s: NSMenuItem) { if tabs.indices.contains(s.tag) { tabs[s.tag].webView.reload() } }
+    @objc func homeTabAction(_ s: NSMenuItem) { if tabs.indices.contains(s.tag) { tabs[s.tag].loadHome(); saveServices() } }
+    @objc func renameTabAction(_ s: NSMenuItem) { renameService(s.tag) }
+    @objc func moveLeftAction(_ s: NSMenuItem) { moveService(s.tag, by: -1) }
+    @objc func moveRightAction(_ s: NSMenuItem) { moveService(s.tag, by: 1) }
+    @objc func logoutTabAction(_ s: NSMenuItem) { logoutService(s.tag) }
+    @objc func removeTabAction(_ s: NSMenuItem) { removeService(s.tag) }
+
+    @objc func toggleNotifications() { notificationsOn.toggle() }
+
+    @objc func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            let a = NSAlert()
+            a.messageText = "Не получилось изменить автозапуск"
+            a.informativeText = error.localizedDescription
+            _ = runAlert(a)
+        }
+    }
+
+    @objc func toggleBubble() {
+        showBubble.toggle()
+        if showBubble {
+            bubbleWindow.orderFrontRegardless()
+        } else {
+            bubbleWindow.orderOut(nil)
+            let a = NSAlert()
+            a.messageText = "Кнопка спрятана"
+            a.informativeText = "Открывайте мессенджеры сочетанием ⌃⌥M (Control + Option + M). Вернуть кнопку можно в меню «…» в окне."
+            _ = runAlert(a)
+        }
+    }
+
+    @objc func sizeAction(_ s: NSMenuItem) { setBubbleSize(CGFloat(s.tag)) }
+    @objc func openAd() { openLink(adURL) }
+    @objc func openThanks() { openLink(thanksURL) }
+    @objc func openBoosty() { openLink(boostyURL) }
+    @objc func openDev() { openLink(devURL) }
+    @objc func quitAction() { NSApp.terminate(nil) }
+}
+
+// MARK: - Точка входа
+
+@main
+enum Main {
+    static let controller = AppController()
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.delegate = controller
+        app.run()
+    }
+}
