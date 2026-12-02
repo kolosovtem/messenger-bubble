@@ -1378,12 +1378,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     func windowDidResignKey(_ n: Notification) {
         guard (n.object as? NSWindow) === panel else { return }
-        DispatchQueue.main.async {
-            if !self.pinned && self.suppressAutoHide <= 0 && !self.panel.isKeyWindow
-                && NSApp.modalWindow == nil && self.panel.attachedSheet == nil {
-                self.hidePanel(restoreFocus: false)
-            }
+        DispatchQueue.main.async { self.autoHideCheck(attempt: 0) }
+    }
+
+    // Клик мимо окна прячет его. Но если кнопка мыши зажата (тащат файл из Finder),
+    // ждём, пока её отпустят: бросили файл в окно, и окно остаётся открытым
+    func autoHideCheck(attempt: Int) {
+        guard panel.isVisible, !pinned, suppressAutoHide <= 0, !panel.isKeyWindow,
+              NSApp.modalWindow == nil, panel.attachedSheet == nil else { return }
+        if NSEvent.pressedMouseButtons & 1 != 0 && attempt < 600 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.autoHideCheck(attempt: attempt + 1) }
+            return
         }
+        if attempt > 0 && panel.frame.contains(NSEvent.mouseLocation) {
+            // Файл бросили в окно: оставляем его открытым и активным
+            NSApp.activate(ignoringOtherApps: true)
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
+        hidePanel(restoreFocus: false)
     }
 
     func windowDidEndLiveResize(_ n: Notification) {
