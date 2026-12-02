@@ -631,6 +631,7 @@ namespace MessengerBubble
         public event Action<Point>? RightClicked;
         public event Action? DragEnded;
         public event Action? DragStarted;
+        public event Action? FileHover;
         Point downCursor, downLoc;
         bool down, dragging, hover;
         public BubbleTheme Theme = K.Themes[0];
@@ -647,6 +648,10 @@ namespace MessengerBubble
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             Text = "Мессенджеры";
+            // Файл перетаскивают на кнопку: открываем окно, чтобы бросить файл в чат
+            AllowDrop = true;
+            DragEnter += (s, e) => { e.Effect = DragDropEffects.Copy; FileHover?.Invoke(); };
+            DragOver += (s, e) => e.Effect = DragDropEffects.Copy;
         }
 
         protected override CreateParams CreateParams
@@ -1351,6 +1356,7 @@ namespace MessengerBubble
             bubble.RightClicked += p => BuildMenu().Show(p);
             bubble.DragEnded += SnapBubble;
             bubble.DragStarted += HideAllPeeks;
+            bubble.FileHover += () => { if (!(panel.Visible && Form.ActiveForm == panel)) ShowPanel(); };
             PlaceBubble();
             if (St.ShowBubble) bubble.Show();
             bubble.Render();
