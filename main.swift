@@ -825,6 +825,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         get { d.object(forKey: "notifications") as? Bool ?? true }
         set { d.set(newValue, forKey: "notifications") }
     }
+    var genieOn: Bool {
+        get { d.object(forKey: "genieAnimation") as? Bool ?? true }
+        set { d.set(newValue, forKey: "genieAnimation") }
+    }
+    var genieRunning = false
+
     var peekOn: Bool {
         get { d.object(forKey: "peekAnimation") as? Bool ?? true }
         set { d.set(newValue, forKey: "peekAnimation") }
@@ -1077,10 +1083,37 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     func showPanel() {
         hideAllPeeks()
-        if !panel.isVisible { positionPanel() }
+        if genieRunning { return }
+        let wasVisible = panel.isVisible
+        if !wasVisible { positionPanel() }
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        if !wasVisible && genieOn && showBubble && bubbleWindow.isVisible {
+            // Окно вылетает из кнопки, как джинн
+            genieRunning = true
+            panel.alphaValue = 0
+            panel.makeKeyAndOrderFront(nil)
+            let target = panel.frame
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                self.snapshotPanel { img in
+                    guard let img = img else {
+                        self.genieRunning = false
+                        NSAnimationContext.runAnimationGroup { ctx in
+                            ctx.duration = 0.2
+                            self.panel.animator().alphaValue = 1
+                        }
+                        return
+                    }
+                    self.genieAnimate(image: img, panelRect: target, appearing: true) {
+                        self.panel.alphaValue = 1
+                        self.genieRunning = false
+                    }
+                }
+            }
+        } else {
+            panel.alphaValue = 1
+            panel.makeKeyAndOrderFront(nil)
+        }
         if tabs.indices.contains(selected) {
             tabs[selected].hasNew = false
             panel.makeFirstResponder(tabs[selected].webView)
@@ -1089,12 +1122,144 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     func hidePanel(restoreFocus: Bool) {
-        guard panel.isVisible else { return }
+        guard panel.isVisible, !genieRunning else { return }
+        if genieOn && showBubble && bubbleWindow.isVisible {
+            // Окно втягивается обратно в кнопку
+            genieRunning = true
+            let rect = panel.frame
+            snapshotPanel { img in
+                self.panel.orderOut(nil)
+                self.panel.alphaValue = 1
+                if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
+                guard let img = img else { self.genieRunning = false; return }
+                self.genieAnimate(image: img, panelRect: rect, appearing: false) {
+                    self.genieRunning = false
+                }
+            }
+            return
+        }
         panel.orderOut(nil)
         if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
     }
 
+    // Снимок окна: панель вкладок + текущая страница
+    func snapshotPanel(_ done: @escaping (CGImage?) -> Void) {
+        guard let root = panel.contentView else { done(nil); return }
+        let bounds = root.bounds
+        guard bounds.width > 10, bounds.height > 10,
+              let chrome = root.bitmapImageRepForCachingDisplay(in: bounds) else { done(nil); return }
+        root.cacheDisplay(in: bounds, to: chrome)
+        let scale = panel.backingScaleFactor
+        let webFrame: NSRect? = {
+            guard let wv = currentTab?.webView, !wv.isHidden else { return nil }
+            return wv.convert(wv.bounds, to: root)
+        }()
+        let compose: (NSImage?) -> Void = { web in
+            let w = Int(bounds.width * scale), h = Int(bounds.height * scale)
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { done(nil); return }
+            rep.size = bounds.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).addClip()
+            NSColor.windowBackgroundColor.setFill()
+            bounds.fill()
+            chrome.draw(in: bounds)
+            if let web = web, let f = webFrame { web.draw(in: f) }
+            NSGraphicsContext.restoreGraphicsState()
+            done(rep.cgImage)
+        }
+        if let wv = currentTab?.webView, !wv.isHidden, wv.window != nil {
+            wv.takeSnapshot(with: nil) { img, _ in compose(img) }
+        } else {
+            compose(nil)
+        }
+    }
+
+    // Эффект «джинн»: окно режется на полосы, каждая летит в кнопку или из неё со своей задержкой
+    func genieAnimate(image: CGImage, panelRect: NSRect, appearing: Bool, completion: @escaping () -> Void) {
+        let bub = bubbleWindow.frame
+        let union = panelRect.union(bub).insetBy(dx: -12, dy: -12)
+        let gw = NSWindow(contentRect: union, styleMask: [.borderless], backing: .buffered, defer: false)
+        gw.isOpaque = false
+        gw.backgroundColor = .clear
+        gw.hasShadow = false
+        gw.ignoresMouseEvents = true
+        gw.canHide = false
+        gw.isReleasedWhenClosed = false
+        gw.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 3)
+        gw.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let host = NSView(frame: NSRect(origin: .zero, size: union.size))
+        host.wantsLayer = true
+        gw.contentView = host
+        guard let root = host.layer else { completion(); return }
+        gw.orderFrontRegardless()
+
+        let rows = 32
+        let local = NSRect(x: panelRect.minX - union.minX, y: panelRect.minY - union.minY,
+                           width: panelRect.width, height: panelRect.height)
+        let tip = CGPoint(x: bub.midX - union.minX, y: bub.midY - union.minY)
+        let rowH = local.height / CGFloat(rows)
+        let pxRowH = CGFloat(image.height) / CGFloat(rows)
+        let dur: CFTimeInterval = 0.34
+        let stagger: CFTimeInterval = 0.2
+        let distances = (0..<rows).map { i -> CGFloat in abs(local.minY + rowH * (CGFloat(i) + 0.5) - tip.y) }
+        let maxD = max(distances.max() ?? 1, 1)
+        let collapsed = CGSize(width: max(8, bub.width * 0.3), height: max(1, rowH * 0.2))
+        let now = CACurrentMediaTime()
+        let timing = appearing ? CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1.0)
+                               : CAMediaTimingFunction(controlPoints: 0.55, 0.0, 0.8, 0.4)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock {
+            gw.orderOut(nil)
+            completion()
+        }
+        for i in 0..<rows {
+            // строка i считается снизу, а у картинки начало сверху
+            let cropY = CGFloat(image.height) - pxRowH * CGFloat(i + 1)
+            guard let slice = image.cropping(to: CGRect(x: 0, y: floor(cropY), width: CGFloat(image.width), height: ceil(pxRowH) + 1)) else { continue }
+            let l = CALayer()
+            l.contents = slice
+            l.contentsGravity = .resize
+            let finalFrame = CGRect(x: local.minX, y: local.minY + rowH * CGFloat(i), width: local.width, height: rowH + 0.6)
+            let finalPos = CGPoint(x: finalFrame.midX, y: finalFrame.midY)
+            let finalBounds = CGRect(origin: .zero, size: finalFrame.size)
+            let smallBounds = CGRect(origin: .zero, size: collapsed)
+            let delay = stagger * CFTimeInterval(distances[i] / maxD)
+
+            l.bounds = appearing ? finalBounds : smallBounds
+            l.position = appearing ? finalPos : tip
+            l.opacity = appearing ? 1 : 0
+            root.addSublayer(l)
+
+            func anim(_ key: String, _ from: Any, _ to: Any) {
+                let a = CABasicAnimation(keyPath: key)
+                a.fromValue = from
+                a.toValue = to
+                a.duration = dur
+                a.beginTime = now + delay
+                a.fillMode = .backwards
+                a.timingFunction = timing
+                l.add(a, forKey: key)
+            }
+            if appearing {
+                anim("position", NSValue(point: tip), NSValue(point: finalPos))
+                anim("bounds", NSValue(rect: smallBounds), NSValue(rect: finalBounds))
+                anim("opacity", 0.0, 1.0)
+            } else {
+                anim("position", NSValue(point: finalPos), NSValue(point: tip))
+                anim("bounds", NSValue(rect: finalBounds), NSValue(rect: smallBounds))
+                anim("opacity", 1.0, 0.0)
+            }
+        }
+        CATransaction.commit()
+    }
+
     func togglePanel() {
+        if genieRunning { return }
         if panel.isVisible && panel.isKeyWindow { hidePanel(restoreFocus: true) } else { showPanel() }
     }
 
@@ -1737,6 +1902,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         notif.state = notificationsOn ? .on : .off
         m.addItem(notif)
 
+        let genieItem = NSMenuItem(title: "Анимация «джинн» при открытии", action: #selector(toggleGenie), keyEquivalent: "")
+        genieItem.target = self
+        genieItem.state = genieOn ? .on : .off
+        m.addItem(genieItem)
+
         let peekItem = NSMenuItem(title: "Показывать, кому пришло сообщение", action: #selector(togglePeek), keyEquivalent: "")
         peekItem.target = self
         peekItem.state = peekOn ? .on : .off
@@ -1866,6 +2036,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     @objc func removeTabAction(_ s: NSMenuItem) { removeService(s.tag) }
 
     @objc func toggleNotifications() { notificationsOn.toggle() }
+    @objc func toggleGenie() { genieOn.toggle() }
     @objc func togglePeek() { peekOn.toggle(); if !peekOn { hideAllPeeks() } }
 
     @objc func toggleLogin() {
