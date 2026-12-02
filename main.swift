@@ -989,6 +989,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         // Отключаем App Nap: иначе macOS замораживает спрятанное приложение и сообщения не приходят
         keepAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                                                           reason: "Получение сообщений в мессенджерах")
+        startDragWatch()
         if let bid = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1 {
             NSApp.terminate(nil)
@@ -1740,9 +1741,42 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     // Вставить файлы в поле сообщения настоящей вставкой (как ⌘V). Буфер обмена потом возвращается как был
+    // Запасной путь для перетаскивания: следим за кнопкой мыши. Если её отпустили над окном,
+    // а в буфере перетаскивания лежат файлы из Finder, вставляем их в чат сами
+    var dragTimer: Timer?
+    var dragPressed = false
+    var dragIdleCount = 0
+    var dragStartCount = 0
+    var lastFilePaste = Date.distantPast
+
+    func startDragWatch() {
+        dragTimer?.invalidate()
+        let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in self?.dragTick() }
+        RunLoop.main.add(t, forMode: .common)
+        dragTimer = t
+    }
+
+    func dragTick() {
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0
+        let pb = NSPasteboard(name: .drag)
+        if !pressed && !dragPressed { dragIdleCount = pb.changeCount; return }
+        if pressed && !dragPressed { dragPressed = true; dragStartCount = dragIdleCount; return }
+        if pressed { return }
+        dragPressed = false
+        dragIdleCount = pb.changeCount
+        guard pb.changeCount != dragStartCount, panel.isVisible, !genieRunning,
+              panel.frame.contains(NSEvent.mouseLocation),
+              Date().timeIntervalSince(lastFilePaste) > 1.5, let t = currentTab else { return }
+        let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else { return }
+        pasteFiles(t, urls)
+    }
+
     func pasteFiles(_ tab: ServiceTab, _ urls: [URL]) {
         let files = Array(urls.prefix(10))
         guard !files.isEmpty else { return }
+        if Date().timeIntervalSince(lastFilePaste) < 1.5 { return }
+        lastFilePaste = Date()
         let focusJS = """
         (function(){
           const sels = ['footer [contenteditable="true"]', '#editable-message-text', '.input-message-input',
