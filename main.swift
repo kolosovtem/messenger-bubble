@@ -27,6 +27,7 @@ let presets: [Preset] = [
     Preset(name: "Telegram", url: "https://web.telegram.org/a/", color: "#2AABEE"),
     Preset(name: "WhatsApp", url: "https://web.whatsapp.com/", color: "#25D366", width: 1000),
     Preset(name: "Instagram", url: "https://www.instagram.com/direct/inbox/", color: "#E1306C", width: 540),
+    Preset(name: "MAX", url: "https://web.max.ru/", color: "#6A4CFF", width: 800),
     Preset(name: "ВКонтакте", url: "https://vk.com/im", color: "#0077FF", width: 780),
     Preset(name: "Messenger", url: "https://www.messenger.com/", color: "#0084FF", width: 900),
     Preset(name: "LinkedIn", url: "https://www.linkedin.com/messaging/", color: "#0A66C2", width: 900),
