@@ -1288,7 +1288,11 @@ namespace MessengerBubble
         {
             try
             {
-                var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+                var opts = new CoreWebView2EnvironmentOptions(
+                    // Не «усыплять» скрытые вкладки, чтобы сообщения и уведомления приходили, даже когда окно спрятано
+                    "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling " +
+                    "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows " +
+                    "--disable-features=IntensiveWakeUpThrottling,CalculateNativeWinOcclusion");
                 env = await CoreWebView2Environment.CreateAsync(null, Store.WebDataDir, opts);
             }
             catch (WebView2RuntimeNotFoundException)
@@ -1469,8 +1473,8 @@ namespace MessengerBubble
             var snap = await SnapshotPanelAsync();
             panel.Hide();
             lastHide = DateTime.Now;
-            if (snap == null) { genieRunning = false; return; }
-            new GenieForm().Run(snap, r, bubble.Bounds, false, () => { genieRunning = false; lastHide = DateTime.Now; });
+            if (snap == null) { genieRunning = false; RestorePeeks(); return; }
+            new GenieForm().Run(snap, r, bubble.Bounds, false, () => { genieRunning = false; lastHide = DateTime.Now; RestorePeeks(); });
         }
 
         async Task<Bitmap?> SnapshotPanelAsync()
@@ -1507,6 +1511,7 @@ namespace MessengerBubble
             if (Current != null)
             {
                 Current.HasNew = false;
+                ClearPeek(Current.S.Id);
                 try { Current.Web.Focus(); } catch { }
             }
             RefreshBadges();
@@ -1523,6 +1528,7 @@ namespace MessengerBubble
             }
             panel.Hide();
             lastHide = DateTime.Now;
+            RestorePeeks();
         }
 
         void TogglePanel()
@@ -1540,7 +1546,7 @@ namespace MessengerBubble
             ApplyBubbleLook(false);
             bubble.Clicked += () => { if (genieRunning) return; if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
             bubble.RightClicked += p => BuildMenu().Show(p);
-            bubble.DragEnded += SnapBubble;
+            bubble.DragEnded += () => { SnapBubble(); RestorePeeks(); };
             bubble.DragStarted += HideAllPeeks;
             bubble.FileHover += () => { if (!(panel.Visible && Form.ActiveForm == panel)) ShowPanel(); };
             PlaceBubble();
@@ -1656,6 +1662,7 @@ namespace MessengerBubble
             selected = i;
             for (int j = 0; j < tabs.Count; j++) tabs[j].Web.Visible = j == i;
             tabs[i].HasNew = false;
+            if (panel.Visible) ClearPeek(tabs[i].S.Id);
             St.SelectedId = tabs[i].S.Id;
             foreach (TabButton b in panel.Tabs.Controls) { b.Selected = b.Tab == tabs[i]; b.Invalidate(); }
             if (focus) try { tabs[i].Web.Focus(); } catch { }
@@ -1670,6 +1677,7 @@ namespace MessengerBubble
             {
                 lastUnread.TryGetValue(t.S.Id, out var old);
                 if (t.Unread > old && (DateTime.Now - launchTime).TotalSeconds > 12) Peek(t);
+                else if (t.Unread == 0 && old > 0 && !t.HasNew) ClearPeek(t.S.Id);
                 else if (peeks.TryGetValue(t.S.Id, out var pf)) { pf.Count = t.Unread; pf.Render(1f, 255); }
                 lastUnread[t.S.Id] = t.Unread;
             }
@@ -1795,16 +1803,20 @@ namespace MessengerBubble
             return new PointF((float)(c.X + Math.Cos(angle) * dist), (float)(c.Y + Math.Sin(angle) * dist));
         }
 
+        // Иконки, которые ждут клика (не исчезают сами)
+        readonly List<string> pendingPeeks = new();
+
         void Peek(ServiceTab t)
         {
             if (!St.PeekAnimation || !St.ShowBubble || !bubble.Visible) return;
             if (panel.Visible && Form.ActiveForm == panel && Current == t) return;
+            if (!pendingPeeks.Contains(t.S.Id)) pendingPeeks.Add(t.S.Id);
+            // Окно открыто: иконка появится, когда оно спрячется
+            if (panel.Visible || genieRunning) return;
             if (peeks.TryGetValue(t.S.Id, out var existing))
             {
                 existing.UpdateIcon();
                 existing.Animate(existing.Center, existing.Center, 3, 260);
-                existing.HideTimer.Stop();
-                existing.HideTimer.Start();
                 return;
             }
             int px = (int)(bubble.PixelSize * 0.8);
@@ -1819,16 +1831,34 @@ namespace MessengerBubble
             var id = t.S.Id;
             f.Clicked += () =>
             {
-                HidePeek(id);
+                ClearPeek(id);
                 var i = tabs.IndexOf(t);
                 if (i >= 0) Select(i, true);
                 ShowPanel();
             };
-            f.HideTimer.Tick += (s, e) => HidePeek(id);
             peeks[id] = f;
             f.Show();
             f.Animate(from, to, 1, 420);
-            f.HideTimer.Start();
+        }
+
+        // Сообщение прочитано: иконка уходит насовсем
+        void ClearPeek(string id)
+        {
+            pendingPeeks.Remove(id);
+            HidePeek(id);
+        }
+
+        // Вернуть иконки, которые ещё ждут клика
+        async void RestorePeeks()
+        {
+            await Task.Delay(350);
+            if (panel.Visible || genieRunning) return;
+            foreach (var id in pendingPeeks.ToList())
+            {
+                if (peeks.ContainsKey(id)) continue;
+                var t = tabs.FirstOrDefault(x => x.S.Id == id);
+                if (t != null) Peek(t);
+            }
         }
 
         void HidePeek(string id)
