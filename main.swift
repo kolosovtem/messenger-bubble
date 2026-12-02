@@ -298,11 +298,47 @@ final class WeakHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+// MARK: - Страница, которая принимает файлы, перетащенные из Finder
+
+// Файл, брошенный в окно, вставляется в чат настоящей вставкой (как ⌘V), а не через перетаскивание WebKit:
+// так его принимают и WhatsApp, и Telegram, и остальные
+final class DropWebView: WKWebView {
+    var onFilesDropped: (([URL]) -> Void)?
+
+    private func fileURLs(_ s: NSDraggingInfo) -> [URL] {
+        s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        fileURLs(sender).isEmpty ? super.draggingEntered(sender) : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        fileURLs(sender).isEmpty ? super.draggingUpdated(sender) : .copy
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        fileURLs(sender).isEmpty ? super.prepareForDragOperation(sender) : true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = fileURLs(sender)
+        if urls.isEmpty { return super.performDragOperation(sender) }
+        onFilesDropped?(urls)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if let s = sender, !fileURLs(s).isEmpty { return }
+        super.concludeDragOperation(sender)
+    }
+}
+
 // MARK: - Вкладка мессенджера
 
 final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     var service: Service
-    let webView: WKWebView
+    let webView: DropWebView
     var unread = 0 { didSet { if unread != oldValue { onChange?() } } }
     var hasNew = false
     var favicon: NSImage?
@@ -345,7 +381,7 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         cfg.mediaTypesRequiringUserActionForPlayback = []
         let ucc = WKUserContentController()
         cfg.userContentController = ucc
-        webView = WKWebView(frame: .zero, configuration: cfg)
+        webView = DropWebView(frame: .zero, configuration: cfg)
         super.init()
         ucc.add(WeakHandler(self), name: "bubbleNotify")
         ucc.addUserScript(WKUserScript(source: notificationJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -1416,6 +1452,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let t = ServiceTab(service: s)
         t.controller = self
         t.onChange = { [weak self] in self?.refreshBadges() }
+        t.webView.onFilesDropped = { [weak self, weak t] urls in
+            guard let self = self, let t = t else { return }
+            self.pasteFiles(t, urls)
+        }
         t.onURLChange = { [weak self] in self?.saveServicesSoon() }
         t.onNotify = { [weak self] tab, title, body in self?.handleWebNotification(tab: tab, title: title, body: body) }
         return t
@@ -1699,6 +1739,61 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         })
     }
 
+    // Вставить файлы в поле сообщения настоящей вставкой (как ⌘V). Буфер обмена потом возвращается как был
+    func pasteFiles(_ tab: ServiceTab, _ urls: [URL]) {
+        let files = Array(urls.prefix(10))
+        guard !files.isEmpty else { return }
+        let focusJS = """
+        (function(){
+          const sels = ['footer [contenteditable="true"]', '#editable-message-text', '.input-message-input',
+            '[contenteditable="true"][role="textbox"]', '[contenteditable="true"]', 'textarea'];
+          for (const s of sels) { for (const e of document.querySelectorAll(s)) { if (e.offsetParent !== null) { e.focus(); return true; } } }
+          return false;
+        })()
+        """
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(tab.webView)
+        suppressAutoHide += 1
+        let pb = NSPasteboard.general
+        let saved: [NSPasteboardItem] = (pb.pasteboardItems ?? []).map { item in
+            let c = NSPasteboardItem()
+            for t in item.types { if let d = item.data(forType: t) { c.setData(d, forType: t) } }
+            return c
+        }
+        let imageExt: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp"]
+
+        func pasteOne(_ i: Int) {
+            guard i < files.count else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    pb.clearContents()
+                    if !saved.isEmpty { pb.writeObjects(saved) }
+                    self.suppressAutoHide -= 1
+                }
+                return
+            }
+            let u = files[i]
+            pb.clearContents()
+            if imageExt.contains(u.pathExtension.lowercased()), let img = NSImage(contentsOf: u),
+               let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+                // Фото кладём как картинку: так его понимают все мессенджеры
+                let item = NSPasteboardItem()
+                item.setData(png, forType: .png)
+                item.setData(tiff, forType: .tiff)
+                pb.writeObjects([item])
+            } else {
+                pb.writeObjects([u as NSURL])
+            }
+            NSApp.sendAction(#selector(NSText.paste(_:)), to: tab.webView, from: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { pasteOne(i + 1) }
+        }
+
+        tab.webView.evaluateJavaScript(focusJS) { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pasteOne(0) }
+        }
+    }
+
     // Открыть мессенджер на чате последнего сообщения и, если есть, вставить файлы
     func openTabChat(_ tab: ServiceTab, files: [URL]) {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
@@ -1708,7 +1803,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         showPanel()
         if hadNew { tab.openLastChat() }
         if !files.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + (hadNew ? 1.2 : 0.7)) { tab.injectFiles(files) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (hadNew ? 1.2 : 0.7)) { self.pasteFiles(tab, files) }
         }
     }
 
