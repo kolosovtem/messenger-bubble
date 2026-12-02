@@ -136,6 +136,8 @@ namespace MessengerBubble
         public bool ShowBubble { get; set; } = true;
         public string? SelectedId { get; set; }
         public int PanelHeight { get; set; } = 680;
+        public int PanelWidth { get; set; }
+        public int PanelHeight2 { get; set; }
         public bool FirstLaunchDone { get; set; }
         public bool PeekAnimation { get; set; } = true;
         public bool GenieAnimation { get; set; } = true;
@@ -1356,11 +1358,9 @@ namespace MessengerBubble
             };
             panel.ResizeDone += () =>
             {
-                if (Current == null) return;
                 double k = 1.0 / U.Scale;
-                Current.S.Width = (int)(panel.Width * k);
-                Current.S.Height = (int)(panel.Height * k);
-                St.PanelHeight = Current.S.Height.Value;
+                St.PanelWidth = (int)(panel.Width * k);
+                St.PanelHeight2 = (int)(panel.Height * k);
                 SaveServices();
             };
             panel.FormClosing += (s, e) =>
@@ -1382,9 +1382,9 @@ namespace MessengerBubble
 
         Size PreferredSize()
         {
-            var t = Current;
-            int w = t?.S.Width ?? DefaultWidth(t?.S.Url);
-            int h = t?.S.Height ?? Math.Max(St.PanelHeight, 680);
+            // Один размер окна для всех мессенджеров
+            int w = St.PanelWidth > 0 ? St.PanelWidth : 960;
+            int h = St.PanelHeight2 > 0 ? St.PanelHeight2 : 700;
             double k = U.Scale;
             return new Size((int)(w * k), (int)(h * k));
         }
@@ -1653,11 +1653,6 @@ namespace MessengerBubble
             tabs[i].HasNew = false;
             St.SelectedId = tabs[i].S.Id;
             foreach (TabButton b in panel.Tabs.Controls) { b.Selected = b.Tab == tabs[i]; b.Invalidate(); }
-            if (panel.Visible)
-            {
-                var want = PreferredSize();
-                if (panel.Size != want) PositionPanel();
-            }
             if (focus) try { tabs[i].Web.Focus(); } catch { }
             RefreshBadges();
             SaveSoon();
