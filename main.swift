@@ -1053,11 +1053,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         pinButton?.contentTintColor = pinned ? .controlAccentColor : nil
     }
 
+    // Один размер окна для всех мессенджеров
     func preferredSize() -> NSSize {
-        let fallbackH = d.double(forKey: "panelH") > 0 ? d.double(forKey: "panelH") : 680
-        guard let t = currentTab else { return panel.frame.size }
-        let w = t.service.width ?? defaultWidth(for: t.service.url)
-        let h = t.service.height ?? max(fallbackH, 680)
+        let w = d.double(forKey: "panelWidth") > 0 ? d.double(forKey: "panelWidth") : 960
+        let h = d.double(forKey: "panelHeight") > 0 ? d.double(forKey: "panelHeight") : 700
         return NSSize(width: w, height: h)
     }
 
@@ -1275,12 +1274,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     func windowDidEndLiveResize(_ n: Notification) {
         guard (n.object as? NSWindow) === panel else { return }
-        d.set(Double(panel.frame.height), forKey: "panelH")
-        if tabs.indices.contains(selected) {
-            tabs[selected].service.width = Double(panel.frame.width)
-            tabs[selected].service.height = Double(panel.frame.height)
-            saveServices()
-        }
+        d.set(Double(panel.frame.width), forKey: "panelWidth")
+        d.set(Double(panel.frame.height), forKey: "panelHeight")
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -1343,7 +1338,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         guard tabs.indices.contains(i) else { emptyLabel.isHidden = !tabs.isEmpty; return }
         selected = i
         for (j, t) in tabs.enumerated() { t.webView.isHidden = j != i }
-        if panel.isVisible && panel.frame.size != preferredSize() { positionPanel(animate: true) }
         tabs[i].hasNew = false
         d.set(tabs[i].service.id, forKey: "selectedId")
         for case let b as TabButton in tabsStack.arrangedSubviews { b.selected = b.index == i }
