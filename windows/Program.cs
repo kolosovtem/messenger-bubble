@@ -87,17 +87,53 @@ namespace MessengerBubble
             ("Колокольчик", ""), ("Люди", ""), ("Сетка", ""),
         };
 
+        // Файлы попадают в чат так, будто их вставили из буфера (Ctrl+V); если поля нет, то как перетаскивание
+        public const string InjectFilesJs = @"
+(function(files){
+const dt = new DataTransfer();
+for (const f of files) {
+  const bin = atob(f.b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  dt.items.add(new File([arr], f.name, {type: f.type}));
+}
+const sels = ['footer [contenteditable=""true""]', '#editable-message-text', '.input-message-input',
+  '[contenteditable=""true""][role=""textbox""]', '[contenteditable=""true""]', 'textarea'];
+let t = null;
+for (const s of sels) {
+  for (const e of document.querySelectorAll(s)) { if (e.offsetParent !== null) { t = e; break; } }
+  if (t) break;
+}
+if (t) {
+  t.focus();
+  t.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  return 'paste';
+}
+const target = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5) || document.body;
+for (const type of ['dragenter', 'dragover', 'drop']) {
+  target.dispatchEvent(new DragEvent(type, {dataTransfer: dt, bubbles: true, cancelable: true}));
+}
+return 'drop';
+})(FILES)";
+
         public const string NotificationJs = @"
 (function(){
   if (window.__bubbleNotif) return; window.__bubbleNotif = true;
   function send(t, o){ try { window.chrome.webview.postMessage({type:'notify', title: String(t || ''), body: String((o && o.body) || '')}); } catch(e) {} }
-  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; }
+  function N(title, opts){ send(title, opts); this.title = title; this.body = opts && opts.body; this.onclick = null; this.onclose = null; this.onshow = null; this.onerror = null; this._l = {}; window.__lastNotif = this; }
   N.permission = 'granted';
   N.maxActions = 0;
   N.requestPermission = function(cb){ if (cb) { try { cb('granted'); } catch(e) {} } return Promise.resolve('granted'); };
   N.prototype.close = function(){};
-  N.prototype.addEventListener = function(){};
-  N.prototype.removeEventListener = function(){};
+  N.prototype.addEventListener = function(t, f){ (this._l[t] = this._l[t] || []).push(f); };
+  N.prototype.removeEventListener = function(t, f){ this._l[t] = (this._l[t] || []).filter(function(x){ return x !== f; }); };
+  window.__bubbleOpenLast = function(){
+    var n = window.__lastNotif; if (!n) return false;
+    var ev = {type: 'click', target: n, currentTarget: n, preventDefault: function(){}, stopPropagation: function(){}};
+    try { if (typeof n.onclick === 'function') n.onclick.call(n, ev); } catch(e) {}
+    try { (n._l.click || []).forEach(function(f){ f.call(n, ev); }); } catch(e) {}
+    return true;
+  };
   N.prototype.dispatchEvent = function(){ return true; };
   try { Object.defineProperty(window, 'Notification', {value: N, writable: true, configurable: true}); } catch(e) { window.Notification = N; }
   try {
@@ -224,6 +260,16 @@ namespace MessengerBubble
             }
         }
         public static int Sc(int v) => (int)Math.Round(v * Scale);
+
+        public static string Mime(string ext) => ext.ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp",
+            ".heic" => "image/heic", ".bmp" => "image/bmp", ".mp4" => "video/mp4", ".mov" => "video/quicktime",
+            ".pdf" => "application/pdf", ".mp3" => "audio/mpeg", ".zip" => "application/zip",
+            ".doc" => "application/msword", ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xls" => "application/vnd.ms-excel", ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".txt" => "text/plain", _ => "application/octet-stream",
+        };
 
         public static void Open(string url)
         {
@@ -497,10 +543,16 @@ namespace MessengerBubble
                 }
                 catch { }
             };
-            c.DocumentTitleChanged += (s, e) =>
+            // Мессенджеры мигают заголовком: «(3) WhatsApp» / «WhatsApp». Ноль принимаем, только если он держится 4 секунды
+            c.DocumentTitleChanged += async (s, e) =>
             {
                 var u = U.ParseUnread(c.DocumentTitle);
-                if (u != Unread) { Unread = u; Changed?.Invoke(); }
+                if (u > 0) { zeroSeq++; if (u != Unread) { Unread = u; Changed?.Invoke(); } return; }
+                if (Unread == 0) return;
+                int my = ++zeroSeq;
+                await Task.Delay(4000);
+                if (my != zeroSeq) return;
+                if (U.ParseUnread(c.DocumentTitle) == 0 && Unread != 0) { Unread = 0; Changed?.Invoke(); }
             };
             c.FaviconChanged += async (s, e) =>
             {
@@ -575,6 +627,37 @@ namespace MessengerBubble
             Load();
         }
 
+        int zeroSeq;
+
+        // Открыть чат того, кто написал последним
+        public void OpenLastChat()
+        {
+            try { _ = Web.CoreWebView2?.ExecuteScriptAsync("window.__bubbleOpenLast && window.__bubbleOpenLast()"); } catch { }
+        }
+
+        // Вставить файлы прямо в поле сообщения открытого чата
+        public void InjectFiles(string[] paths)
+        {
+            var files = new List<Dictionary<string, string>>();
+            foreach (var p in paths.Take(10))
+            {
+                try
+                {
+                    var fi = new FileInfo(p);
+                    if (!fi.Exists || fi.Length > 60_000_000) continue;
+                    files.Add(new Dictionary<string, string>
+                    {
+                        ["name"] = fi.Name,
+                        ["type"] = U.Mime(fi.Extension),
+                        ["b64"] = Convert.ToBase64String(File.ReadAllBytes(p)),
+                    });
+                }
+                catch { }
+            }
+            if (files.Count == 0) return;
+            try { _ = Web.CoreWebView2?.ExecuteScriptAsync(K.InjectFilesJs.Replace("FILES", JsonSerializer.Serialize(files))); } catch { }
+        }
+
         public void Load()
         {
             try { Web.CoreWebView2?.Navigate(S.LastUrl ?? S.Url); } catch { }
@@ -636,6 +719,7 @@ namespace MessengerBubble
         public event Action? DragEnded;
         public event Action? DragStarted;
         public event Action? FileHover;
+        public event Action<string[]>? FilesDropped;
         Point downCursor, downLoc;
         bool down, dragging, hover;
         public BubbleTheme Theme = K.Themes[0];
@@ -656,6 +740,10 @@ namespace MessengerBubble
             AllowDrop = true;
             DragEnter += (s, e) => { e.Effect = DragDropEffects.Copy; FileHover?.Invoke(); };
             DragOver += (s, e) => e.Effect = DragDropEffects.Copy;
+            DragDrop += (s, e) =>
+            {
+                if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0) FilesDropped?.Invoke(files);
+            };
         }
 
         protected override CreateParams CreateParams
@@ -786,6 +874,7 @@ namespace MessengerBubble
         public int Count;
         public int Px;
         public event Action? Clicked;
+        public event Action<string[]>? FilesDropped;
         public readonly System.Windows.Forms.Timer HideTimer = new() { Interval = 5000 };
         readonly System.Windows.Forms.Timer anim = new() { Interval = 15 };
         Bitmap? icon;
@@ -808,6 +897,14 @@ namespace MessengerBubble
             Cursor = Cursors.Hand;
             anim.Tick += (s, e) => Step();
             UpdateIcon();
+            // Фото или файл бросили прямо на иконку мессенджера: отправляем в этот чат
+            AllowDrop = true;
+            DragEnter += (s, e) => e.Effect = DragDropEffects.Copy;
+            DragOver += (s, e) => e.Effect = DragDropEffects.Copy;
+            DragDrop += (s, e) =>
+            {
+                if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0) FilesDropped?.Invoke(files);
+            };
         }
 
         public void UpdateIcon()
@@ -1549,6 +1646,7 @@ namespace MessengerBubble
             bubble.DragEnded += () => { SnapBubble(); RestorePeeks(); };
             bubble.DragStarted += HideAllPeeks;
             bubble.FileHover += () => { if (!(panel.Visible && Form.ActiveForm == panel)) ShowPanel(); };
+            bubble.FilesDropped += files => { if (Current != null) OpenTabChat(Current, files); };
             PlaceBubble();
             if (St.ShowBubble) bubble.Show();
             bubble.Render();
@@ -1619,9 +1717,8 @@ namespace MessengerBubble
             };
             tray.BalloonTipClicked += (s, e) =>
             {
-                var i = tabs.FindIndex(t => t.S.Id == lastNotifyId);
-                if (i >= 0) Select(i, true);
-                ShowPanel();
+                var t = tabs.FirstOrDefault(x => x.S.Id == lastNotifyId);
+                if (t != null) OpenTabChat(t, null); else ShowPanel();
             };
         }
 
@@ -1829,16 +1926,28 @@ namespace MessengerBubble
             var f = new PeekForm(t, px) { Slot = slot, Center = from, Bounds = new Rectangle((int)from.X, (int)from.Y, 4, 4) };
             tips.SetToolTip(f, t.S.Name);
             var id = t.S.Id;
-            f.Clicked += () =>
-            {
-                ClearPeek(id);
-                var i = tabs.IndexOf(t);
-                if (i >= 0) Select(i, true);
-                ShowPanel();
-            };
+            f.Clicked += () => OpenTabChat(t, null);
+            f.FilesDropped += files => OpenTabChat(t, files);
             peeks[id] = f;
             f.Show();
             f.Animate(from, to, 1, 420);
+        }
+
+        // Открыть мессенджер на чате последнего сообщения и, если есть, вставить файлы
+        async void OpenTabChat(ServiceTab t, string[]? files)
+        {
+            var i = tabs.IndexOf(t);
+            if (i < 0) return;
+            bool hadNew = pendingPeeks.Contains(t.S.Id) || t.HasNew;
+            ClearPeek(t.S.Id);
+            Select(i, true);
+            ShowPanel();
+            if (hadNew) t.OpenLastChat();
+            if (files != null && files.Length > 0)
+            {
+                await Task.Delay(hadNew ? 1200 : 700);
+                t.InjectFiles(files);
+            }
         }
 
         // Сообщение прочитано: иконка уходит насовсем
