@@ -137,6 +137,7 @@ namespace MessengerBubble
         public string? SelectedId { get; set; }
         public int PanelHeight { get; set; } = 680;
         public bool FirstLaunchDone { get; set; }
+        public bool PeekAnimation { get; set; } = true;
     }
 
     static class Store
@@ -401,6 +402,30 @@ namespace MessengerBubble
         [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int CX, CY; public SIZE(int x, int y) { CX = x; CY = y; } }
         [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
 
+        public static void Layered(IntPtr Handle, Bitmap bmp, Point pos, byte alpha)
+        {
+            int Left = pos.X, Top = pos.Y;
+            IntPtr screenDc = Native.GetDC(IntPtr.Zero);
+            IntPtr memDc = Native.CreateCompatibleDC(screenDc);
+            IntPtr hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+            IntPtr old = Native.SelectObject(memDc, hBmp);
+            try
+            {
+                var size = new Native.SIZE(bmp.Width, bmp.Height);
+                var src = new Native.POINT(0, 0);
+                var dst = new Native.POINT(Left, Top);
+                var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = alpha, AlphaFormat = 1 };
+                Native.UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
+            }
+            finally
+            {
+                Native.SelectObject(memDc, old);
+                Native.DeleteObject(hBmp);
+                Native.DeleteDC(memDc);
+                Native.ReleaseDC(IntPtr.Zero, screenDc);
+            }
+        }
+
         [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
@@ -605,6 +630,7 @@ namespace MessengerBubble
         public event Action? Clicked;
         public event Action<Point>? RightClicked;
         public event Action? DragEnded;
+        public event Action? DragStarted;
         Point downCursor, downLoc;
         bool down, dragging, hover;
         public BubbleTheme Theme = K.Themes[0];
@@ -688,28 +714,7 @@ namespace MessengerBubble
             Apply(bmp, hover ? (byte)255 : (byte)235);
         }
 
-        void Apply(Bitmap bmp, byte alpha)
-        {
-            IntPtr screenDc = Native.GetDC(IntPtr.Zero);
-            IntPtr memDc = Native.CreateCompatibleDC(screenDc);
-            IntPtr hBmp = bmp.GetHbitmap(Color.FromArgb(0));
-            IntPtr old = Native.SelectObject(memDc, hBmp);
-            try
-            {
-                var size = new Native.SIZE(bmp.Width, bmp.Height);
-                var src = new Native.POINT(0, 0);
-                var dst = new Native.POINT(Left, Top);
-                var blend = new Native.BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = alpha, AlphaFormat = 1 };
-                Native.UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, memDc, ref src, 0, ref blend, 2);
-            }
-            finally
-            {
-                Native.SelectObject(memDc, old);
-                Native.DeleteObject(hBmp);
-                Native.DeleteDC(memDc);
-                Native.ReleaseDC(IntPtr.Zero, screenDc);
-            }
-        }
+        void Apply(Bitmap bmp, byte alpha) => Native.Layered(Handle, bmp, new Point(Left, Top), alpha);
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -743,6 +748,7 @@ namespace MessengerBubble
                 var p = Cursor.Position;
                 int dx = p.X - downCursor.X, dy = p.Y - downCursor.Y;
                 if (!dragging && Math.Abs(dx) + Math.Abs(dy) < 5) return;
+                if (!dragging) DragStarted?.Invoke();
                 dragging = true;
                 Location = new Point(downLoc.X + dx, downLoc.Y + dy);
                 Render();
@@ -759,6 +765,127 @@ namespace MessengerBubble
                 dragging = false;
             }
             base.OnMouseUp(e);
+        }
+    }
+
+    // ---------- Всплывающая иконка мессенджера ----------
+
+    class PeekForm : Form
+    {
+        public ServiceTab Tab;
+        public int Slot;
+        public int Count;
+        public int Px;
+        public event Action? Clicked;
+        public readonly System.Windows.Forms.Timer HideTimer = new() { Interval = 5000 };
+        readonly System.Windows.Forms.Timer anim = new() { Interval = 15 };
+        Bitmap? icon;
+        PointF from, to;
+        int mode; // 1 появление, 2 исчезновение, 3 подпрыгивание
+        DateTime start;
+        double dur;
+        Action? done;
+        public PointF Center;
+
+        public PeekForm(ServiceTab tab, int px)
+        {
+            Tab = tab;
+            Px = px;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            Text = tab.S.Name;
+            Cursor = Cursors.Hand;
+            anim.Tick += (s, e) => Step();
+            UpdateIcon();
+        }
+
+        public void UpdateIcon()
+        {
+            icon?.Dispose();
+            icon = Tab.Icon(128);
+            Count = Tab.Unread;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST;
+                return cp;
+            }
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (IntPtr)Native.MA_NOACTIVATE; return; }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) Clicked?.Invoke();
+            base.OnMouseUp(e);
+        }
+
+        static double EaseOutBack(double t) { const double c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.Pow(t - 1, 3) + c1 * Math.Pow(t - 1, 2); }
+
+        public void Animate(PointF a, PointF b, int m, double ms, Action? onDone = null)
+        {
+            from = a; to = b; mode = m; dur = ms; done = onDone;
+            start = DateTime.Now;
+            anim.Start();
+            Step();
+        }
+
+        void Step()
+        {
+            double p = Math.Min(1, (DateTime.Now - start).TotalMilliseconds / dur);
+            double e; float scale; byte alpha = 255;
+            if (mode == 1) { e = EaseOutBack(p); scale = (float)(0.3 + 0.7 * e); alpha = (byte)(255 * Math.Min(1, p * 2.5)); }
+            else if (mode == 2) { e = p * p; scale = (float)(1 - 0.7 * e); alpha = (byte)(255 * (1 - p)); }
+            else { e = 1; scale = (float)(1 + 0.15 * Math.Sin(p * Math.PI)); }
+            Center = new PointF(from.X + (to.X - from.X) * (float)e, from.Y + (to.Y - from.Y) * (float)e);
+            Render(scale, alpha);
+            if (p >= 1)
+            {
+                anim.Stop();
+                var d = done; done = null;
+                d?.Invoke();
+            }
+        }
+
+        public void Render(float scale, byte alpha)
+        {
+            if (!IsHandleCreated || icon == null) return;
+            int s = Math.Max(6, (int)(Px * scale));
+            using var bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
+            using (var g = U.G(bmp))
+            {
+                float inset = s * 0.12f;
+                var c = new RectangleF(inset, inset, s - inset * 2, s - inset * 2);
+                for (int i = 3; i >= 1; i--)
+                {
+                    using var sb = new SolidBrush(Color.FromArgb(14, 20, 20, 60));
+                    var r = c; r.Inflate(i * s * 0.015f, i * s * 0.015f); r.Offset(0, s * 0.03f);
+                    g.FillEllipse(sb, r);
+                }
+                using (var w = new SolidBrush(Color.White)) g.FillEllipse(w, c);
+                var inner = c; inner.Inflate(-c.Width * 0.07f, -c.Width * 0.07f);
+                using (var path = new GraphicsPath())
+                {
+                    path.AddEllipse(inner);
+                    g.SetClip(path);
+                    g.DrawImage(icon, inner);
+                    g.ResetClip();
+                }
+                U.Badge(g, Count, false, s - 1, 1, s * 0.32f, s * 0.2f, true);
+            }
+            Native.Layered(Handle, bmp, new Point((int)(Center.X - s / 2f), (int)(Center.Y - s / 2f)), alpha);
         }
     }
 
@@ -1025,6 +1152,9 @@ namespace MessengerBubble
         readonly HotkeyWindow hotkey = new();
         readonly System.Windows.Forms.Timer saveTimer = new() { Interval = 1500 };
         GlyphButton pinBtn = null!;
+        readonly Dictionary<string, PeekForm> peeks = new();
+        readonly Dictionary<string, int> lastUnread = new();
+        readonly DateTime launchTime = DateTime.Now;
         CoreWebView2Environment? env;
 
         Settings St => Store.S;
@@ -1185,6 +1315,7 @@ namespace MessengerBubble
 
         void ShowPanel()
         {
+            HideAllPeeks();
             if (!panel.Visible) PositionPanel();
             panel.Show();
             panel.Activate();
@@ -1219,6 +1350,7 @@ namespace MessengerBubble
             bubble.Clicked += () => { if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
             bubble.RightClicked += p => BuildMenu().Show(p);
             bubble.DragEnded += SnapBubble;
+            bubble.DragStarted += HideAllPeeks;
             PlaceBubble();
             if (St.ShowBubble) bubble.Show();
             bubble.Render();
@@ -1346,6 +1478,14 @@ namespace MessengerBubble
 
         void RefreshBadges()
         {
+            // Число непрочитанных выросло: показываем, у какого мессенджера
+            foreach (var t in tabs)
+            {
+                lastUnread.TryGetValue(t.S.Id, out var old);
+                if (t.Unread > old && (DateTime.Now - launchTime).TotalSeconds > 12) Peek(t);
+                else if (peeks.TryGetValue(t.S.Id, out var pf)) { pf.Count = t.Unread; pf.Render(1f, 255); }
+                lastUnread[t.S.Id] = t.Unread;
+            }
             int total = tabs.Sum(t => t.Unread);
             bubble.Badge = total;
             bubble.Dot = total == 0 && tabs.Any(t => t.HasNew);
@@ -1446,11 +1586,77 @@ namespace MessengerBubble
             if (visible) return;
             t.HasNew = true;
             RefreshBadges();
+            Peek(t);
             if (!St.Notifications) return;
             lastNotifyId = t.S.Id;
             var head = string.IsNullOrEmpty(title) ? t.S.Name : $"{title} · {t.S.Name}";
             var text = string.IsNullOrEmpty(body) ? "Новое сообщение" : body;
             tray.ShowBalloonTip(5000, head, text, ToolTipIcon.None);
+        }
+
+        // ----- Иконка мессенджера выскакивает из кнопки -----
+
+        PointF PeekTarget(int slot, int px)
+        {
+            var b = bubble.Bounds;
+            var c = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
+            var wa = Screen.FromPoint(Point.Round(c)).WorkingArea;
+            double baseAngle = Math.Atan2(wa.Y + wa.Height / 2.0 - c.Y, wa.X + wa.Width / 2.0 - c.X);
+            int k = slot == 0 ? 0 : (slot % 2 == 1 ? (slot + 1) / 2 : -(slot / 2));
+            double angle = baseAngle + k * (Math.PI / 4.6);
+            double dist = b.Width * 0.42 + px * 0.62;
+            return new PointF((float)(c.X + Math.Cos(angle) * dist), (float)(c.Y + Math.Sin(angle) * dist));
+        }
+
+        void Peek(ServiceTab t)
+        {
+            if (!St.PeekAnimation || !St.ShowBubble || !bubble.Visible) return;
+            if (panel.Visible && Form.ActiveForm == panel && Current == t) return;
+            if (peeks.TryGetValue(t.S.Id, out var existing))
+            {
+                existing.UpdateIcon();
+                existing.Animate(existing.Center, existing.Center, 3, 260);
+                existing.HideTimer.Stop();
+                existing.HideTimer.Start();
+                return;
+            }
+            int px = (int)(bubble.PixelSize * 0.8);
+            var used = peeks.Values.Select(p => p.Slot).ToHashSet();
+            int slot = 0;
+            while (used.Contains(slot)) slot++;
+            var b = bubble.Bounds;
+            var from = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
+            var to = PeekTarget(slot, px);
+            var f = new PeekForm(t, px) { Slot = slot, Center = from, Bounds = new Rectangle((int)from.X, (int)from.Y, 4, 4) };
+            tips.SetToolTip(f, t.S.Name);
+            var id = t.S.Id;
+            f.Clicked += () =>
+            {
+                HidePeek(id);
+                var i = tabs.IndexOf(t);
+                if (i >= 0) Select(i, true);
+                ShowPanel();
+            };
+            f.HideTimer.Tick += (s, e) => HidePeek(id);
+            peeks[id] = f;
+            f.Show();
+            f.Animate(from, to, 1, 420);
+            f.HideTimer.Start();
+        }
+
+        void HidePeek(string id)
+        {
+            if (!peeks.TryGetValue(id, out var f)) return;
+            peeks.Remove(id);
+            f.HideTimer.Stop();
+            var b = bubble.Bounds;
+            var c = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
+            f.Animate(f.Center, c, 2, 260, () => { f.Close(); f.Dispose(); });
+        }
+
+        void HideAllPeeks()
+        {
+            foreach (var id in peeks.Keys.ToList()) HidePeek(id);
         }
 
         // ----- Диалоги -----
@@ -1618,6 +1824,7 @@ namespace MessengerBubble
             m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
             bool auto = false;
             try { auto = U.AutoStart; } catch { }
+            m.Items.Add(Item("Показывать, кому пришло сообщение", () => { St.PeekAnimation = !St.PeekAnimation; Store.Save(); if (!St.PeekAnimation) HideAllPeeks(); }, null, St.PeekAnimation));
             m.Items.Add(Item("Запускать при входе в Windows", () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
             m.Items.Add(Item("Показывать плавающую кнопку", ToggleBubble, null, St.ShowBubble));
 
