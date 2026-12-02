@@ -299,7 +299,8 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         webView.uiDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
         if #available(macOS 13.3, *) { webView.isInspectable = true }
-        if let z = service.zoom { webView.pageZoom = CGFloat(z) }
+        let tz = UserDefaults.standard.double(forKey: "textZoom")
+        webView.pageZoom = CGFloat(tz > 0 ? tz : 1.0)
         titleObs = webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
             self?.unread = parseUnread(wv.title ?? "")
         }
@@ -997,11 +998,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let reloadBtn = iconButton("arrow.clockwise", "Обновить страницу (⌘R)", #selector(reloadAction))
         pinButton = iconButton("pin", "Закрепить окно: не прятать при клике мимо", #selector(togglePin))
         let moreBtn = iconButton("ellipsis.circle", "Меню и настройки", #selector(moreClicked(_:)))
+        let textBtn = iconButton("textformat.size", "Размер текста в мессенджерах", #selector(textSizeClicked(_:)))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
 
-        let bar = NSStackView(views: [tabsStack, addBtn, spacer, reloadBtn, pinButton, moreBtn])
+        let bar = NSStackView(views: [tabsStack, addBtn, spacer, textBtn, reloadBtn, pinButton, moreBtn])
         bar.orientation = .horizontal
         bar.distribution = .fill
         bar.alignment = .centerY
@@ -1916,6 +1918,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         show.state = showBubble ? .on : .off
         m.addItem(show)
 
+        let textItem = NSMenuItem(title: "Размер текста в мессенджерах", action: nil, keyEquivalent: "")
+        textItem.submenu = textSizeMenu()
+        m.addItem(textItem)
+
         let lookItem = NSMenuItem(title: "Вид кнопки", action: nil, keyEquivalent: "")
         lookItem.submenu = bubbleLookMenu()
         m.addItem(lookItem)
@@ -1985,9 +1991,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             view.addItem(it)
         }
         add("Обновить", #selector(reloadAction), "r")
-        add("Увеличить", #selector(zoomInAction), "=")
-        add("Уменьшить", #selector(zoomOutAction), "-")
-        add("Обычный размер", #selector(zoomResetAction), "0")
+        add("Крупнее текст", #selector(zoomInAction), "=")
+        add("Мельче текст", #selector(zoomOutAction), "-")
+        add("Обычный текст", #selector(zoomResetAction), "0")
         for n in 1...9 { add("Вкладка \(n)", #selector(selectByKeyAction(_:)), "\(n)", tag: n - 1) }
         viewItem.submenu = view
 
@@ -2000,9 +2006,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     @objc func hidePanelAction() { hidePanel(restoreFocus: true) }
     @objc func togglePin() { pinned.toggle() }
     @objc func reloadAction() { currentTab?.webView.reload() }
-    @objc func zoomInAction() { if let t = currentTab { t.setZoom(t.webView.pageZoom + 0.1); saveServices() } }
-    @objc func zoomOutAction() { if let t = currentTab { t.setZoom(t.webView.pageZoom - 0.1); saveServices() } }
-    @objc func zoomResetAction() { if let t = currentTab { t.setZoom(1.0); saveServices() } }
+    // Размер текста: один для всех мессенджеров
+    var textZoom: Double {
+        get { let v = d.double(forKey: "textZoom"); return v > 0 ? v : 1.0 }
+        set {
+            let v = min(max(newValue, 0.6), 2.0)
+            d.set(v, forKey: "textZoom")
+            for t in tabs { t.webView.pageZoom = CGFloat(v) }
+        }
+    }
+
+    static let textSizes: [(String, Double)] = [
+        ("Очень мелкий", 0.75), ("Мелкий", 0.85), ("Обычный", 1.0), ("Средний", 1.15),
+        ("Крупный", 1.3), ("Очень крупный", 1.5), ("Огромный", 1.75),
+    ]
+
+    func textSizeMenu() -> NSMenu {
+        let m = NSMenu()
+        for (i, (name, v)) in AppController.textSizes.enumerated() {
+            let it = NSMenuItem(title: "\(name)  \(Int(v * 100))%", action: #selector(textSizeAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            it.state = abs(textZoom - v) < 0.01 ? .on : .off
+            m.addItem(it)
+        }
+        m.addItem(.separator())
+        let hint = NSMenuItem(title: "Быстро: ⌘+ и ⌘-", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        m.addItem(hint)
+        return m
+    }
+
+    @objc func textSizeAction(_ s: NSMenuItem) {
+        guard AppController.textSizes.indices.contains(s.tag) else { return }
+        textZoom = AppController.textSizes[s.tag].1
+    }
+
+    @objc func textSizeClicked(_ sender: NSButton) {
+        textSizeMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc func zoomInAction() { textZoom = (textZoom * 20 + 1).rounded() / 20 }
+    @objc func zoomOutAction() { textZoom = (textZoom * 20 - 1).rounded() / 20 }
+    @objc func zoomResetAction() { textZoom = 1.0 }
     @objc func selectByKeyAction(_ s: NSMenuItem) { select(s.tag, focus: true) }
 
     @objc func addButtonClicked(_ sender: NSButton) {
