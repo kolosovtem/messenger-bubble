@@ -1,0 +1,44 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish
+        run: dotnet publish windows/MessengerBubble.csproj -c Release -o out
+
+      - name: Rename
+        shell: pwsh
+        run: Move-Item out/MessengerBubble.exe out/MessengerBubble-Windows.exe
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.1.0
+          name: Мессенджеры в кнопке для Windows 1.1.0
+          make_latest: true
+          files: out/MessengerBubble-Windows.exe
+          body: |
+            Скачайте MessengerBubble-Windows.exe и запустите. Установка не нужна.
+
+            Windows 10 и 11 (64-бит). Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае»: программа бесплатная, без цифровой подписи.
+
+            Поддержать автора: https://boosty.to/gambody
+            Реклама: Агентство Добрых Дел, https://dobroe.agency/
