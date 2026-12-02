@@ -138,6 +138,7 @@ namespace MessengerBubble
         public int PanelHeight { get; set; } = 680;
         public bool FirstLaunchDone { get; set; }
         public bool PeekAnimation { get; set; } = true;
+        public bool GenieAnimation { get; set; } = true;
     }
 
     static class Store
@@ -894,6 +895,105 @@ namespace MessengerBubble
         }
     }
 
+    // ---------- Эффект «джинн» ----------
+
+    class GenieForm : Form
+    {
+        Bitmap? snap;
+        Rectangle panelR, union;
+        PointF tip;
+        float tipW;
+        bool appearing;
+        const int Rows = 32;
+        const double Dur = 340, Stagger = 200;
+        DateTime start;
+        readonly System.Windows.Forms.Timer timer = new() { Interval = 12 };
+        Action? done;
+
+        public GenieForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            timer.Tick += (s, e) => Step();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST | 0x20;
+                return cp;
+            }
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        public void Run(Bitmap image, Rectangle panelRect, Rectangle bubbleRect, bool appear, Action onDone)
+        {
+            snap = image;
+            panelR = panelRect;
+            appearing = appear;
+            done = onDone;
+            union = Rectangle.Union(panelRect, bubbleRect);
+            union.Inflate(12, 12);
+            tip = new PointF(bubbleRect.X + bubbleRect.Width / 2f - union.X, bubbleRect.Y + bubbleRect.Height / 2f - union.Y);
+            tipW = Math.Max(8, bubbleRect.Width * 0.3f);
+            Bounds = union;
+            Show();
+            start = DateTime.Now;
+            Step();
+            timer.Start();
+        }
+
+        static double EaseOut(double t) => 1 - Math.Pow(1 - t, 3);
+        static double EaseIn(double t) => t * t * t;
+
+        void Step()
+        {
+            if (snap == null || !IsHandleCreated) return;
+            double el = (DateTime.Now - start).TotalMilliseconds;
+            var local = new RectangleF(panelR.X - union.X, panelR.Y - union.Y, panelR.Width, panelR.Height);
+            float rowH = local.Height / Rows;
+            float srcRowH = (float)snap.Height / Rows;
+            double maxD = 1;
+            for (int i = 0; i < Rows; i++) maxD = Math.Max(maxD, Math.Abs(local.Y + rowH * (i + 0.5f) - tip.Y));
+            using var bmp = new Bitmap(union.Width, union.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.InterpolationMode = InterpolationMode.Bilinear;
+                g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+                g.CompositingQuality = CompositingQuality.HighSpeed;
+                for (int i = 0; i < Rows; i++)
+                {
+                    float cy = local.Y + rowH * (i + 0.5f);
+                    double delay = Stagger * Math.Abs(cy - tip.Y) / maxD;
+                    double p = Math.Clamp((el - delay) / Dur, 0, 1);
+                    double e = appearing ? EaseOut(p) : EaseIn(p);
+                    double k = appearing ? e : 1 - e; // 1 = на месте, 0 = в кнопке
+                    if (k <= 0.01) continue;
+                    float w = (float)(tipW + (local.Width - tipW) * k);
+                    float h = (float)(rowH * (0.2 + 0.8 * k)) + 0.6f;
+                    float x = (float)(tip.X + (local.X + local.Width / 2f - tip.X) * k) - w / 2f;
+                    float y = (float)(tip.Y + (cy - tip.Y) * k) - h / 2f;
+                    g.DrawImage(snap, new RectangleF(x, y, w, h), new RectangleF(0, i * srcRowH, snap.Width, srcRowH), GraphicsUnit.Pixel);
+                }
+            }
+            Native.Layered(Handle, bmp, union.Location, 255);
+            if (el >= Dur + Stagger)
+            {
+                timer.Stop();
+                var d = done; done = null;
+                d?.Invoke();
+                Close();
+                snap?.Dispose();
+                Dispose();
+            }
+        }
+    }
+
     // ---------- Кнопки в верхней панели ----------
 
     class TabButton : Control
@@ -1318,10 +1418,84 @@ namespace MessengerBubble
             panel.Bounds = new Rectangle(x, y, size.Width, size.Height);
         }
 
+        bool genieRunning;
+
         void ShowPanel()
         {
             HideAllPeeks();
-            if (!panel.Visible) PositionPanel();
+            if (genieRunning) return;
+            bool wasVisible = panel.Visible;
+            if (!wasVisible) PositionPanel();
+            if (!wasVisible && St.GenieAnimation && St.ShowBubble && bubble.Visible)
+            {
+                genieRunning = true;
+                _ = GenieShowAsync(panel.Bounds);
+                return;
+            }
+            FinishShow();
+        }
+
+        // Окно вылетает из кнопки, как джинн
+        async Task GenieShowAsync(Rectangle target)
+        {
+            panel.Location = new Point(-32000, -32000);
+            panel.Show();
+            await Task.Delay(30);
+            var snap = await SnapshotPanelAsync();
+            if (snap == null)
+            {
+                panel.Bounds = target;
+                genieRunning = false;
+                FinishShow();
+                return;
+            }
+            new GenieForm().Run(snap, target, bubble.Bounds, true, () =>
+            {
+                panel.Bounds = target;
+                genieRunning = false;
+                FinishShow();
+            });
+        }
+
+        // Окно втягивается обратно в кнопку
+        async Task GenieHideAsync()
+        {
+            var r = panel.Bounds;
+            var snap = await SnapshotPanelAsync();
+            panel.Hide();
+            lastHide = DateTime.Now;
+            if (snap == null) { genieRunning = false; return; }
+            new GenieForm().Run(snap, r, bubble.Bounds, false, () => { genieRunning = false; lastHide = DateTime.Now; });
+        }
+
+        async Task<Bitmap?> SnapshotPanelAsync()
+        {
+            try
+            {
+                var bmp = new Bitmap(panel.Width, panel.Height, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp)) g.Clear(panel.BackColor);
+                try { panel.DrawToBitmap(bmp, new Rectangle(0, 0, panel.Width, panel.Height)); } catch { }
+                var t = Current;
+                if (t?.Web.CoreWebView2 != null && t.Web.Visible)
+                {
+                    using var ms = new MemoryStream();
+                    await t.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
+                    if (ms.Length > 0)
+                    {
+                        ms.Position = 0;
+                        using var wimg = new Bitmap(ms);
+                        var p = panel.PointToClient(t.Web.PointToScreen(Point.Empty));
+                        using var g = Graphics.FromImage(bmp);
+                        g.DrawImage(wimg, new Rectangle(p, t.Web.Size));
+                    }
+                }
+                return bmp;
+            }
+            catch { return null; }
+        }
+
+        void FinishShow()
+        {
             panel.Show();
             panel.Activate();
             Native.SetForegroundWindow(panel.Handle);
@@ -1335,13 +1509,20 @@ namespace MessengerBubble
 
         void HidePanel()
         {
-            if (!panel.Visible) return;
+            if (!panel.Visible || genieRunning) return;
+            if (St.GenieAnimation && St.ShowBubble && bubble.Visible)
+            {
+                genieRunning = true;
+                _ = GenieHideAsync();
+                return;
+            }
             panel.Hide();
             lastHide = DateTime.Now;
         }
 
         void TogglePanel()
         {
+            if (genieRunning) return;
             if (panel.Visible && Form.ActiveForm == panel) HidePanel();
             else if ((DateTime.Now - lastHide).TotalMilliseconds > 250 || !panel.Visible && Form.ActiveForm != null) ShowPanel();
         }
@@ -1352,7 +1533,7 @@ namespace MessengerBubble
         {
             bubble.LogicalSize = St.BubbleSize;
             ApplyBubbleLook(false);
-            bubble.Clicked += () => { if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
+            bubble.Clicked += () => { if (genieRunning) return; if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
             bubble.RightClicked += p => BuildMenu().Show(p);
             bubble.DragEnded += SnapBubble;
             bubble.DragStarted += HideAllPeeks;
@@ -1830,6 +2011,7 @@ namespace MessengerBubble
             m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
             bool auto = false;
             try { auto = U.AutoStart; } catch { }
+            m.Items.Add(Item("Анимация «джинн» при открытии", () => { St.GenieAnimation = !St.GenieAnimation; Store.Save(); }, null, St.GenieAnimation));
             m.Items.Add(Item("Показывать, кому пришло сообщение", () => { St.PeekAnimation = !St.PeekAnimation; Store.Save(); if (!St.PeekAnimation) HideAllPeeks(); }, null, St.PeekAnimation));
             m.Items.Add(Item("Запускать при входе в Windows", () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
             m.Items.Add(Item("Показывать плавающую кнопку", ToggleBubble, null, St.ShowBubble));
