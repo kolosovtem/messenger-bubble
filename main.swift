@@ -530,6 +530,7 @@ final class BubbleView: NSView {
     var onRightClick: ((NSEvent) -> Void)?
     var onDragEnd: (() -> Void)?
     var onDragStart: (() -> Void)?
+    var onFileHover: (() -> Void)?
     private var startMouse = NSPoint.zero
     private var startOrigin = NSPoint.zero
     private var dragging = false
@@ -616,6 +617,16 @@ final class BubbleView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) { onRightClick?(event) }
+
+    // Файл перетаскивают на кнопку: открываем окно, чтобы бросить файл в чат
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        onFileHover?()
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
 }
 
 // MARK: - Всплывающая иконка мессенджера
@@ -889,6 +900,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         }
         v.onDragEnd = { [weak self] in self?.snapBubble() }
         v.onDragStart = { [weak self] in self?.hideAllPeeks() }
+        v.registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .pdf, .string])
+        v.onFileHover = { [weak self] in
+            guard let self = self else { return }
+            if !(self.panel.isVisible && self.panel.isKeyWindow) { self.showPanel() }
+        }
         w.contentView = v
         bubbleWindow = w
         bubbleView = v
