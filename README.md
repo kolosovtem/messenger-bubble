@@ -1,5 +1,9 @@
 # Мессенджеры в кнопке для Mac и Windows
 
+![скачиваний Mac](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fabacus.jasoncameron.dev%2Fget%2Fkolosovtem%2Fmessenger-bubble&query=%24.value&label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9%20Mac&color=2ea44f&cacheSeconds=3600) ![скачиваний Windows](https://img.shields.io/github/downloads/kolosovtem/messenger-bubble/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9%20Windows&color=2ea44f)
+
+<sub>Счётчик скачиваний: установщик анонимно прибавляет к нему 1, никаких данных о вас и вашем Mac не передаётся.</sub>
+
 Круглая плавающая кнопка поверх всех окон. Внутри неё живут Telegram, WhatsApp, Instagram и любые другие мессенджеры. Нажал, ответил, кликнул мимо, и всё спряталось. Никаких лишних окон и значков в Доке.
 
 **Бесплатно · открытый код · macOS 13+ и Windows 10/11**
