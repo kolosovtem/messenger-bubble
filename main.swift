@@ -108,7 +108,7 @@ return 'drop';
 """
 
 
-// MARK: - Добрый Inbox: отправка ответа в чат по имени собеседника
+// MARK: - TEM: отправка ответа в чат по имени собеседника
 let inboxSendJS = """
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const norm = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
@@ -262,7 +262,7 @@ func inboxKind(_ url: String) -> String {
     return "other"
 }
 
-// Связь с сервером «Добрый Inbox»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
+// Связь с сервером «TEM»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
 final class InboxBridge {
     weak var app: AppController?
     private var timer: Timer?
@@ -657,7 +657,7 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         webView.evaluateJavaScript("window.__bubbleOpenLast && window.__bubbleOpenLast()", completionHandler: nil)
     }
 
-    // Отправить ответ из «Добрый Inbox» в чат по имени
+    // Отправить ответ из «TEM» в чат по имени
     func sendText(chat: String, text: String, done: @escaping (String) -> Void) {
         webView.callAsyncJavaScript(inboxSendJS, arguments: ["name": chat, "text": text], in: nil, in: .page) { r in
             switch r {
@@ -1433,7 +1433,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                            backing: .buffered, defer: false)
         p.titleVisibility = .hidden
         p.titlebarAppearsTransparent = true
-        p.title = "Мессенджеры"
+        p.title = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "Мессенджеры"
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             p.standardWindowButton(b)?.isHidden = true
         }
@@ -2496,7 +2496,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         m.addItem(add)
         m.addItem(.separator())
 
-        let inboxItem = NSMenuItem(title: inbox.enabled ? "Добрый Inbox: \(inbox.status)" : "Подключить к Добрый Inbox…", action: #selector(inboxSetup), keyEquivalent: "")
+        let inboxItem = NSMenuItem(title: inbox.enabled ? "TEM: \(inbox.status)" : "Подключить к TEM…", action: #selector(inboxSetup), keyEquivalent: "")
         inboxItem.target = self
         inboxItem.state = inbox.enabled && inbox.online ? .on : .off
         m.addItem(inboxItem)
@@ -2686,11 +2686,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     @objc func toggleNotifications() { notificationsOn.toggle() }
 
-    // Окно подключения к серверу «Добрый Inbox»
+    // Окно подключения к серверу «TEM»
     @objc func inboxSetup() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Добрый Inbox"
+        a.messageText = "TEM"
         a.informativeText = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в Inbox: Настройки → Подключить мессенджеры.\n\nСейчас: \(inbox.status)"
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 58))
         let srv = NSTextField(frame: NSRect(x: 0, y: 32, width: 340, height: 24))
@@ -2712,7 +2712,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             inbox.start()
             inbox.hello { [weak self] e in
                 let b = NSAlert()
-                b.messageText = e == nil ? "Подключено к Добрый Inbox" : "Не получилось подключиться"
+                b.messageText = e == nil ? "Подключено к TEM" : "Не получилось подключиться"
                 b.informativeText = e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым."
                 b.runModal()
                 _ = self

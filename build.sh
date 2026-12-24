@@ -5,6 +5,9 @@ set -e
 cd "$(dirname "$0")"
 
 APP_NAME="Мессенджеры"
+ICON_SRC="icon-1024.png"
+# EDITION=tem собирает te'm (Te'Message) для сайта tem.kg: своё имя и значок, тот же код
+if [ "$EDITION" = "tem" ]; then APP_NAME="TEM"; ICON_SRC="tem-icon-1024.png"; fi
 BIN="MessengerBubble"
 BUILD="build"
 APP="$BUILD/$APP_NAME.app"
@@ -30,11 +33,15 @@ echo "2/4 Сборка приложения..."
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BUILD/$BIN" "$APP/Contents/MacOS/$BIN"
 cp Info.plist "$APP/Contents/Info.plist"
+if [ "$EDITION" = "tem" ]; then
+  plutil -replace CFBundleName -string "TEM" "$APP/Contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "Te'Message" "$APP/Contents/Info.plist"
+fi
 
 ICONSET="$BUILD/AppIcon.iconset"; mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
-  sips -z $s $s icon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  d=$((s*2)); sips -z $d $d icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  d=$((s*2)); sips -z $d $d "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
