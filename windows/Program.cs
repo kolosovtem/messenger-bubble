@@ -88,6 +88,99 @@ namespace MessengerBubble
         };
 
         // Файлы попадают в чат так, будто их вставили из буфера (Ctrl+V); если поля нет, то как перетаскивание
+        public const string InboxSendJs = @"
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+const target = norm(name);
+const host = location.host;
+const vis = e => e && e.offsetParent !== null;
+function fire(el) {
+  const r = el.getBoundingClientRect();
+  const o = {bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0};
+  for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+    el.dispatchEvent(t.indexOf('pointer') === 0 ? new PointerEvent(t, o) : new MouseEvent(t, o));
+}
+function insert(el, txt) {
+  el.focus();
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    d.set.call(el, txt); el.dispatchEvent(new Event('input', {bubbles: true})); return;
+  }
+  const sel = getSelection(), rg = document.createRange();
+  rg.selectNodeContents(el); rg.collapse(false); sel.removeAllRanges(); sel.addRange(rg);
+  if (!document.execCommand('insertText', false, txt)) {
+    const dt = new DataTransfer(); dt.setData('text/plain', txt);
+    el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  }
+}
+function enter(el) {
+  for (const t of ['keydown', 'keypress', 'keyup'])
+    el.dispatchEvent(new KeyboardEvent(t, {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+}
+let P;
+if (host.indexOf('whatsapp') >= 0) P = {
+  list: '#pane-side span[title], [aria-label] [role=""grid""] span[title], [role=""listitem""] span[title], [role=""row""] span[title]',
+  header: '#main header span[title], #main header span[dir=""auto""]',
+  search: '#side [contenteditable=""true""], #side input, input[aria-label*=""Search""], input[aria-label*=""Поиск""], [aria-label*=""Search""][contenteditable=""true""], [aria-label*=""Поиск""][contenteditable=""true""]',
+  composer: '#main footer [contenteditable=""true""]',
+  send: '#main footer button[aria-label=""Send""], #main footer button[aria-label=""Отправить""], #main footer [data-icon=""send""], #main footer [data-icon=""wds-ic-send-filled""]',
+  row: '[role=""listitem""], [role=""row""], [role=""gridcell""], [tabindex=""-1""]'};
+else if (host.indexOf('telegram') >= 0) P = {
+  list: '.chatlist-chat .peer-title, .search-group .peer-title, .ListItem.Chat .fullName, .ListItem .fullName, .chat-item-clickable .fullName',
+  header: '.chat-info .peer-title, .top .peer-title, .ChatInfo .fullName, .MiddleHeader .fullName',
+  search: '.input-search input, #telegram-search-input, input.input-search-input',
+  composer: '.input-message-input[contenteditable=""true""]:not(.input-field-input-fake), #editable-message-text',
+  send: 'button.btn-send, .btn-send-container button, button.Button.send, button.send, button[aria-label=""Send Message""]',
+  row: 'a.chatlist-chat, a.row, .chatlist-chat, .ListItem-button, .ListItem'};
+else P = {
+  list: 'span, div, h3, h4, p, a',
+  header: 'header, h1, h2, [class*=""header""] [class*=""title""], [class*=""Header""] [class*=""name""]',
+  search: 'input[type=""search""], input[placeholder*=""Поиск""], input[placeholder*=""Search""], input[aria-label*=""Поиск""], input[aria-label*=""Search""]',
+  composer: '[contenteditable=""true""][role=""textbox""], [contenteditable=""true""], textarea',
+  send: 'button[aria-label*=""Send""], button[aria-label*=""Отправ""], button[title*=""Отправ""], [data-testid*=""send""]',
+  row: 'a, [role=""link""], [role=""listitem""], [role=""row""], [role=""button""], li'};
+function findInList() {
+  for (const e of document.querySelectorAll(P.list)) {
+    if (!vis(e) || e.childElementCount > 2) continue;
+    const t = norm(e.getAttribute('title') || e.textContent);
+    if (t === target) return e.closest(P.row) || e;
+  }
+  return null;
+}
+function headerOk() {
+  for (const e of document.querySelectorAll(P.header)) {
+    if (!vis(e)) continue;
+    const t = norm(e.getAttribute('title') || e.textContent);
+    if (t === target || (t.length < target.length + 40 && t.indexOf(target) === 0)) return true;
+  }
+  return false;
+}
+if (!headerOk()) {
+  let row = findInList();
+  if (!row) {
+    const s = Array.from(document.querySelectorAll(P.search)).find(vis);
+    if (s) { insert(s, name); for (let i = 0; i < 8 && !row; i++) { await sleep(500); row = findInList(); } }
+  }
+  if (!row) return 'Чат «' + name + '» не найден в мессенджере';
+  fire(row);
+  for (let i = 0; i < 10 && !headerOk(); i++) await sleep(400);
+  if (!headerOk()) return 'Не удалось открыть чат «' + name + '»';
+}
+let c = null;
+for (let i = 0; i < 12 && !c; i++) { c = Array.from(document.querySelectorAll(P.composer)).find(vis); if (!c) await sleep(300); }
+if (!c) return 'Нет поля для ответа';
+insert(c, text);
+await sleep(450);
+const b = Array.from(document.querySelectorAll(P.send)).find(vis);
+if (b) fire(b.closest('button') || b); else enter(c);
+await sleep(900);
+const left = norm(c.value !== undefined ? c.value : c.textContent);
+if (left && left === norm(text)) {
+  enter(c); await sleep(700);
+  if (norm(c.value !== undefined ? c.value : c.textContent) === norm(text)) return 'Мессенджер не отправил сообщение';
+}
+return 'ok';";
+
         public const string InjectFilesJs = @"
 (function(files){
 const dt = new DataTransfer();
@@ -178,6 +271,8 @@ return 'drop';
         public bool PeekAnimation { get; set; } = true;
         public bool GenieAnimation { get; set; } = true;
         public double TextZoom { get; set; } = 1.0;
+        public string InboxServer { get; set; } = "";
+        public string InboxToken { get; set; } = "";
     }
 
     static class Store
@@ -506,6 +601,24 @@ return 'drop';
         public event Action<double>? ZoomChanged;
         public event Action<ServiceTab, string, string>? Notify;
         bool ready;
+        readonly Dictionary<string, TaskCompletionSource<string>> sendWaits = new();
+
+        // Отправить ответ из «Добрый Inbox» в чат по имени
+        public async Task<string> SendTextAsync(string chat, string text)
+        {
+            var c = Web.CoreWebView2;
+            if (c == null) return "Вкладка ещё не загрузилась";
+            var id = Guid.NewGuid().ToString("N");
+            var tcs = new TaskCompletionSource<string>();
+            sendWaits[id] = tcs;
+            var js = "(async function(name, text){" + K.InboxSendJs + "\n})(" + JsonSerializer.Serialize(chat) + ", " + JsonSerializer.Serialize(text) + ")" +
+                ".then(function(r){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:String(r)}); })" +
+                ".catch(function(e){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:'Ошибка страницы: ' + e}); });";
+            try { await c.ExecuteScriptAsync(js); } catch (Exception ex) { sendWaits.Remove(id); return "Ошибка страницы: " + ex.Message; }
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(30000));
+            if (done != tcs.Task) { sendWaits.Remove(id); return "Мессенджер не ответил"; }
+            return tcs.Task.Result;
+        }
 
         public ServiceTab(Service s)
         {
@@ -540,6 +653,11 @@ return 'drop';
                     var d = JsonDocument.Parse(e.WebMessageAsJson).RootElement;
                     if (d.TryGetProperty("type", out var t) && t.GetString() == "notify")
                         Notify?.Invoke(this, d.GetProperty("title").GetString() ?? "", d.GetProperty("body").GetString() ?? "");
+                    if (t.GetString() == "inboxResult")
+                    {
+                        var rid = d.GetProperty("id").GetString() ?? "";
+                        if (sendWaits.TryGetValue(rid, out var tcs)) { sendWaits.Remove(rid); tcs.TrySetResult(d.GetProperty("r").GetString() ?? ""); }
+                    }
                 }
                 catch { }
             };
@@ -1342,6 +1460,114 @@ return 'drop';
 
     // ---------- Приложение ----------
 
+    // Связь с сервером «Добрый Inbox»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
+    class InboxBridge
+    {
+        static readonly System.Net.Http.HttpClient http = new() { Timeout = TimeSpan.FromSeconds(25) };
+        readonly Func<List<ServiceTab>> tabs;
+        readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
+        readonly List<Dictionary<string, object>> pending = new();
+        bool busy, flushing;
+        public string Status = "не подключено";
+        public bool Online;
+        Settings St => Store.S;
+        public bool Enabled => St.InboxServer.Trim() != "" && St.InboxToken.Trim() != "";
+
+        public InboxBridge(Func<List<ServiceTab>> tabs) { this.tabs = tabs; timer.Tick += async (s, e) => await Tick(); }
+
+        public void Start() { timer.Stop(); Online = false; Status = Enabled ? "подключение…" : "не подключено"; if (!Enabled) return; _ = Hello(); timer.Start(); }
+        public void Stop() { timer.Stop(); Online = false; Status = "не подключено"; }
+
+        string Url(string a)
+        {
+            var s = St.InboxServer.Trim();
+            if (!s.StartsWith("http")) s = "https://" + s;
+            if (s.EndsWith("index.php")) s = s[..^9];
+            if (!s.EndsWith("/")) s += "/";
+            return s + "api.php?a=" + a;
+        }
+
+        async Task<(JsonElement? j, string? err)> Call(string a, object? body)
+        {
+            try
+            {
+                var req = new System.Net.Http.HttpRequestMessage(body == null ? System.Net.Http.HttpMethod.Get : System.Net.Http.HttpMethod.Post, Url(a));
+                req.Headers.Add("X-Bridge-Token", St.InboxToken.Trim());
+                if (body != null) req.Content = new System.Net.Http.StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
+                var resp = await http.SendAsync(req);
+                var txt = await resp.Content.ReadAsStringAsync();
+                JsonElement j;
+                try { j = JsonDocument.Parse(txt).RootElement; } catch { Online = false; Status = "ошибка: сервер ответил непонятно (код " + (int)resp.StatusCode + ")"; return (null, Status); }
+                if (j.ValueKind == JsonValueKind.Object && j.TryGetProperty("error", out var e)) { Online = false; Status = "ошибка: " + e.GetString(); return (null, e.GetString()); }
+                Online = true; Status = "на связи";
+                return (j, null);
+            }
+            catch (Exception ex) { Online = false; Status = "ошибка: " + ex.Message; return (null, ex.Message); }
+        }
+
+        static Dictionary<string, object> Channel(ServiceTab t) => new() { ["key"] = t.S.Id, ["kind"] = Kind(t.S.Url), ["name"] = t.S.Name };
+
+        static string Kind(string url)
+        {
+            var h = (Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : "").ToLowerInvariant();
+            foreach (var (k, v) in new[] { ("telegram", "telegram"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("max.ru", "max"), ("vk.com", "vk"),
+                ("messenger.com", "messenger"), ("linkedin", "linkedin"), ("discord", "discord"), ("slack", "slack"), ("mail.google", "gmail") })
+                if (h.Contains(k)) return v;
+            return "other";
+        }
+
+        public async Task<string?> Hello() => (await Call("bridge_hello", new { channels = tabs().Select(Channel).ToList() })).err;
+
+        public void Push(ServiceTab t, string title, string body)
+        {
+            if (!Enabled) return;
+            title = title.Trim(); body = body.Trim();
+            if (title == "" || body == "") return;
+            pending.Add(new() { ["channel"] = Channel(t), ["chat"] = title, ["text"] = body });
+            if (pending.Count > 300) pending.RemoveRange(0, pending.Count - 300);
+            _ = Flush();
+        }
+
+        async Task Flush()
+        {
+            if (flushing) return;
+            flushing = true;
+            try
+            {
+                while (pending.Count > 0)
+                {
+                    var (_, err) = await Call("bridge_push", pending[0]);
+                    if (err != null && !err.Contains("Пустое")) break;
+                    pending.RemoveAt(0);
+                }
+            }
+            finally { flushing = false; }
+        }
+
+        async Task Tick()
+        {
+            _ = Flush();
+            if (busy) return;
+            busy = true;
+            try
+            {
+                var (j, _) = await Call("bridge_outbox", null);
+                if (j == null || !j.Value.TryGetProperty("messages", out var list)) return;
+                foreach (var m in list.EnumerateArray())
+                {
+                    var id = m.GetProperty("id").ValueKind == JsonValueKind.Number ? m.GetProperty("id").GetInt32() : int.Parse(m.GetProperty("id").GetString() ?? "0");
+                    var key = m.GetProperty("channel").GetString() ?? "";
+                    var tab = tabs().FirstOrDefault(t => t.S.Id == key);
+                    string res = tab == null ? "Вкладка мессенджера не найдена"
+                        : await tab.SendTextAsync(m.GetProperty("chat").GetString() ?? "", m.GetProperty("text").GetString() ?? "");
+                    await Call("bridge_ack", new { id, ok = res == "ok" ? 1 : 0, error = res == "ok" ? "" : res });
+                    await Task.Delay(1200);
+                }
+            }
+            finally { busy = false; }
+        }
+    }
+
     class AppController : ApplicationContext
     {
         readonly List<ServiceTab> tabs = new();
@@ -1361,6 +1587,7 @@ return 'drop';
         readonly Dictionary<string, int> lastUnread = new();
         readonly DateTime launchTime = DateTime.Now;
         CoreWebView2Environment? env;
+        InboxBridge inbox = null!;
 
         Settings St => Store.S;
         ServiceTab? Current => selected >= 0 && selected < tabs.Count ? tabs[selected] : null;
@@ -1402,6 +1629,8 @@ return 'drop';
             }
             foreach (var s in St.Services) await AddTabAsync(s, false);
             RebuildTabs();
+            inbox = new InboxBridge(() => tabs);
+            inbox.Start();
             var idx = tabs.FindIndex(t => t.S.Id == St.SelectedId);
             Select(idx < 0 ? 0 : idx, false);
 
@@ -1891,6 +2120,7 @@ return 'drop';
 
         void HandleNotify(ServiceTab t, string title, string body)
         {
+            inbox?.Push(t, title, body);
             bool visible = panel.Visible && Form.ActiveForm == panel && Current == t;
             if (visible) return;
             t.HasNew = true;
@@ -2177,6 +2407,34 @@ return 'drop';
             return list.ToArray();
         }
 
+        // Окно подключения к серверу «Добрый Inbox»
+        void InboxSetup()
+        {
+            using var f = new Form { Text = "Добрый Inbox", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(440, 230), Font = new Font("Segoe UI", 9.5f), TopMost = true };
+            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в Inbox: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
+            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://inbox.dobroe.agency/", Text = St.InboxServer };
+            var key = new TextBox { Left = 16, Top = 116, Width = 408, PlaceholderText = "Ключ подключения", Text = St.InboxToken };
+            var ok = new Button { Text = "Подключить", Left = 16, Top = 170, Width = 120, DialogResult = DialogResult.OK };
+            var off = new Button { Text = "Отключить", Left = 144, Top = 170, Width = 120, DialogResult = DialogResult.Abort, Visible = inbox.Enabled };
+            var cancel = new Button { Text = "Отмена", Left = 304, Top = 170, Width = 120, DialogResult = DialogResult.Cancel };
+            f.Controls.AddRange(new Control[] { info, srv, key, ok, off, cancel });
+            f.AcceptButton = ok; f.CancelButton = cancel;
+            var r = f.ShowDialog();
+            if (r == DialogResult.OK)
+            {
+                St.InboxServer = srv.Text.Trim(); St.InboxToken = key.Text.Trim(); Store.Save();
+                inbox.Start();
+                panel.BeginInvoke(new Action(async () =>
+                {
+                    var e = await inbox.Hello();
+                    MessageBox.Show(e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым.",
+                        e == null ? "Подключено к Добрый Inbox" : "Не получилось подключиться", MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                }));
+            }
+            else if (r == DialogResult.Abort) { St.InboxServer = ""; St.InboxToken = ""; Store.Save(); inbox.Stop(); }
+        }
+
         ContextMenuStrip BuildMenu()
         {
             var m = Menu();
@@ -2193,6 +2451,11 @@ return 'drop';
             m.Items.Add(add);
             m.Items.Add(new ToolStripSeparator());
 
+            if (inbox != null)
+            {
+                m.Items.Add(Item(inbox.Enabled ? "Добрый Inbox: " + inbox.Status : "Подключить к Добрый Inbox…", InboxSetup, null, inbox.Enabled && inbox.Online));
+                m.Items.Add(new ToolStripSeparator());
+            }
             m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
             bool auto = false;
             try { auto = U.AutoStart; } catch { }
