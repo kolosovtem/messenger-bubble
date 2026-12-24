@@ -285,6 +285,7 @@ return 'drop';
         public string BubbleSymbol { get; set; } = "";
         public bool BubbleCustom { get; set; }
         public bool TemLookV1 { get; set; }
+        public int BubbleHide { get; set; }
         public bool Notifications { get; set; } = true;
         public bool ShowBubble { get; set; } = true;
         public string? SelectedId { get; set; }
@@ -917,6 +918,7 @@ return 'drop';
         public event Action<Point>? RightClicked;
         public event Action? DragEnded;
         public event Action? DragStarted;
+        public event Action<bool>? Hovered;
         public event Action? FileHover;
         public event Action<string[]>? FilesDropped;
         Point downCursor, downLoc;
@@ -1026,8 +1028,8 @@ return 'drop';
             Render();
         }
 
-        protected override void OnMouseEnter(EventArgs e) { hover = true; Render(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; Render(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Render(); Hovered?.Invoke(true); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Render(); Hovered?.Invoke(false); base.OnMouseLeave(e); }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -1858,7 +1860,7 @@ return 'drop';
 
         void PositionPanel()
         {
-            var b = bubble.Bounds;
+            var b = HomeBounds;
             var wa = Screen.FromPoint(new Point(b.X + b.Width / 2, b.Y + b.Height / 2)).WorkingArea;
             var size = PreferredSize();
             size.Width = Math.Min(size.Width, wa.Width - 20);
@@ -1883,6 +1885,7 @@ return 'drop';
 
         void ShowPanel()
         {
+            Untuck(false);
             HideAllPeeks();
             if (genieRunning) return;
             bool wasVisible = panel.Visible;
@@ -1910,7 +1913,7 @@ return 'drop';
                 FinishShow();
                 return;
             }
-            new GenieForm().Run(snap, target, bubble.Bounds, true, () =>
+            new GenieForm().Run(snap, target, HomeBounds, true, () =>
             {
                 panel.Bounds = target;
                 genieRunning = false;
@@ -1926,7 +1929,7 @@ return 'drop';
             panel.Hide();
             lastHide = DateTime.Now;
             if (snap == null) { genieRunning = false; RestorePeeks(); return; }
-            new GenieForm().Run(snap, r, bubble.Bounds, false, () => { genieRunning = false; lastHide = DateTime.Now; RestorePeeks(); });
+            new GenieForm().Run(snap, r, HomeBounds, false, () => { genieRunning = false; lastHide = DateTime.Now; RestorePeeks(); ScheduleTuck(); });
         }
 
         async Task<Bitmap?> SnapshotPanelAsync()
@@ -1981,6 +1984,7 @@ return 'drop';
             panel.Hide();
             lastHide = DateTime.Now;
             RestorePeeks();
+            ScheduleTuck();
         }
 
         void TogglePanel()
@@ -1998,13 +2002,85 @@ return 'drop';
             ApplyBubbleLook(false);
             bubble.Clicked += () => { if (genieRunning) return; if (panel.Visible && Form.ActiveForm == panel) HidePanel(); else ShowPanel(); };
             bubble.RightClicked += p => BuildMenu().Show(p);
-            bubble.DragEnded += () => { SnapBubble(); RestorePeeks(); };
-            bubble.DragStarted += HideAllPeeks;
+            bubble.DragEnded += () => { SnapBubble(); RestorePeeks(); ScheduleTuck(); };
+            bubble.DragStarted += () => { tuckTimer.Stop(); moveTimer.Stop(); tucked = false; HideAllPeeks(); };
+            bubble.Hovered += inside => { if (inside) Untuck(true); else ScheduleTuck(); };
+            tuckTimer.Tick += (s, e) => { tuckTimer.Stop(); Tuck(); };
+            moveTimer.Tick += (s, e) => MoveStep();
             bubble.FileHover += () => { if (!(panel.Visible && Form.ActiveForm == panel)) ShowPanel(); };
             bubble.FilesDropped += files => { if (Current != null) OpenTabChat(Current, files); };
             PlaceBubble();
             if (St.ShowBubble) bubble.Show();
             bubble.Render();
+            ScheduleTuck(2500);
+        }
+
+        // ----- Кнопка прячется в угол или за край экрана -----
+        readonly System.Windows.Forms.Timer tuckTimer = new();
+        readonly System.Windows.Forms.Timer moveTimer = new() { Interval = 15 };
+        bool tucked;
+        Point moveFrom, moveTo;
+        DateTime moveStart;
+        int moveMs;
+
+        // Где кнопка стоит, когда видна целиком (по нему ставятся окно и иконки)
+        Rectangle HomeBounds => tucked && St.BubbleX is int hx && St.BubbleY is int hy ? new Rectangle(hx, hy, bubble.Width, bubble.Height) : bubble.Bounds;
+
+        void ScheduleTuck(int ms = 1200)
+        {
+            tuckTimer.Stop();
+            if (St.BubbleHide == 0) return;
+            tuckTimer.Interval = ms;
+            tuckTimer.Start();
+        }
+
+        void Tuck()
+        {
+            if (St.BubbleHide == 0 || tucked || !St.ShowBubble || !bubble.Visible || panel.Visible || genieRunning) return;
+            if (bubble.Bounds.Contains(Cursor.Position) || (Control.MouseButtons & MouseButtons.Left) != 0) { ScheduleTuck(); return; }
+            var home = bubble.Bounds;
+            var sc = Screen.FromPoint(new Point(home.X + home.Width / 2, home.Y + home.Height / 2));
+            var sb = sc.Bounds; var wa = sc.WorkingArea;
+            double keep = St.BubbleHide == 1 ? 0.42 : 0.32;   // сколько кнопки остаётся видно
+            int x = home.X + home.Width / 2 < sb.Left + sb.Width / 2 ? sb.Left - (int)(home.Width * (1 - keep)) : sb.Right - (int)(home.Width * keep);
+            int y = home.Y;
+            if (St.BubbleHide == 1) y = home.Y + home.Height / 2 < wa.Top + wa.Height / 2 ? wa.Top - (int)(home.Height * (1 - keep)) : wa.Bottom - (int)(home.Height * keep);
+            tucked = true;
+            MoveBubble(new Point(x, y), 250);
+        }
+
+        void Untuck(bool animated)
+        {
+            tuckTimer.Stop();
+            if (!tucked) return;
+            var home = HomeBounds.Location;
+            tucked = false;
+            if (animated) MoveBubble(home, 180);
+            else { moveTimer.Stop(); bubble.Location = home; bubble.Render(); }
+        }
+
+        void MoveBubble(Point to, int ms)
+        {
+            moveFrom = bubble.Location; moveTo = to; moveMs = ms; moveStart = DateTime.Now;
+            moveTimer.Start();
+        }
+
+        void MoveStep()
+        {
+            double t = Math.Min(1, (DateTime.Now - moveStart).TotalMilliseconds / moveMs);
+            double k = 1 - Math.Pow(1 - t, 3);
+            bubble.Location = new Point(moveFrom.X + (int)((moveTo.X - moveFrom.X) * k), moveFrom.Y + (int)((moveTo.Y - moveFrom.Y) * k));
+            bubble.Render();
+            if (t >= 1) moveTimer.Stop();
+        }
+
+        void SetHideMode(int mode)
+        {
+            Untuck(false);
+            St.BubbleHide = mode;
+            SnapBubble();
+            Store.Save();
+            ScheduleTuck(800);
         }
 
         void PlaceBubble()
@@ -2027,6 +2103,12 @@ return 'drop';
             var wa = Screen.FromPoint(new Point(b.X + b.Width / 2, b.Y + b.Height / 2)).WorkingArea;
             int x = Math.Min(Math.Max(b.X, wa.Left + 2), wa.Right - b.Width - 2);
             int y = Math.Min(Math.Max(b.Y, wa.Top + 2), wa.Bottom - b.Height - 2);
+            // В угол: к ближайшему углу. За край: к ближайшему левому или правому краю
+            int cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
+            if (St.BubbleHide != 0) x = cx < wa.Left + wa.Width / 2 ? wa.Left + 2 : wa.Right - b.Width - 2;
+            if (St.BubbleHide == 1) y = cy < wa.Top + wa.Height / 2 ? wa.Top + 2 : wa.Bottom - b.Height - 2;
+            tucked = false;
+            moveTimer.Stop();
             bubble.Location = new Point(x, y);
             bubble.Render();
             St.BubbleX = x;
@@ -2055,6 +2137,7 @@ return 'drop';
 
         void SetBubbleSize(int s)
         {
+            Untuck(false);
             var c = new Point(bubble.Left + bubble.Width / 2, bubble.Top + bubble.Height / 2);
             St.BubbleSize = s;
             bubble.LogicalSize = s;
@@ -2254,7 +2337,7 @@ return 'drop';
 
         PointF PeekTarget(int slot, int px)
         {
-            var b = bubble.Bounds;
+            var b = HomeBounds;
             var c = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
             var wa = Screen.FromPoint(Point.Round(c)).WorkingArea;
             double baseAngle = Math.Atan2(wa.Y + wa.Height / 2.0 - c.Y, wa.X + wa.Width / 2.0 - c.X);
@@ -2284,7 +2367,7 @@ return 'drop';
             var used = peeks.Values.Select(p => p.Slot).ToHashSet();
             int slot = 0;
             while (used.Contains(slot)) slot++;
-            var b = bubble.Bounds;
+            var b = HomeBounds;
             var from = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
             var to = PeekTarget(slot, px);
             var f = new PeekForm(t, px) { Slot = slot, Center = from, Bounds = new Rectangle((int)from.X, (int)from.Y, 4, 4) };
@@ -2339,7 +2422,7 @@ return 'drop';
             if (!peeks.TryGetValue(id, out var f)) return;
             peeks.Remove(id);
             f.HideTimer.Stop();
-            var b = bubble.Bounds;
+            var b = HomeBounds;
             var c = new PointF(b.X + b.Width / 2f, b.Y + b.Height / 2f);
             f.Animate(f.Center, c, 2, 260, () => { f.Close(); f.Dispose(); });
         }
@@ -2585,6 +2668,14 @@ return 'drop';
             textSize.DropDownItems.AddRange(TextSizeItems());
             m.Items.Add(textSize);
 
+            var hideMenu = new ToolStripMenuItem("Прятать кнопку");
+            string[] hideNames = { "Не прятать", "В угол экрана", "За край экрана" };
+            for (int i = 0; i < hideNames.Length; i++)
+            {
+                int mode = i;
+                hideMenu.DropDownItems.Add(Item(hideNames[i], () => SetHideMode(mode), null, St.BubbleHide == mode));
+            }
+            m.Items.Add(hideMenu);
             var look = new ToolStripMenuItem("Вид кнопки");
             var colors = new ToolStripMenuItem("Цвет");
             for (int i = 0; i < K.Themes.Length; i++)
