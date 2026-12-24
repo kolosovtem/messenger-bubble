@@ -468,7 +468,32 @@ let bubbleThemes: [BubbleTheme] = [
     BubbleTheme(name: "Тёмная", c1: "#48484A", c2: "#1C1C1E", fg: "#FFFFFF"),
     BubbleTheme(name: "Светлая", c1: "#FFFFFF", c2: "#E5E5EA", fg: "#007AFF"),
     BubbleTheme(name: "Красная", c1: "#FF6B6B", c2: "#D7263D", fg: "#FFFFFF"),
+    BubbleTheme(name: "te'm", c1: "#4A6BFF", c2: "#2443E0", fg: "#FFFFFF"),
 ]
+
+// Сборка te'm (TEM): своё имя и свой вид кнопки по умолчанию
+let isTEM = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) == "TEM"
+let temThemeIndex = bubbleThemes.count - 1
+let temSymbol = "tem.logo"
+
+// Знак te'm: белое облачко с тремя точками (синяя, мятная, синяя)
+func drawTemMark(in r: NSRect, bubble: NSColor = .white) {
+    let w = r.width
+    let b = NSRect(x: r.minX + w * 0.03, y: r.minY + w * 0.13, width: w * 0.94, height: w * 0.84)
+    let path = NSBezierPath(ovalIn: b)
+    let tail = NSBezierPath()
+    tail.move(to: NSPoint(x: r.minX + w * 0.20, y: r.minY + w * 0.30))
+    tail.line(to: NSPoint(x: r.minX + w * 0.10, y: r.minY + w * 0.02))
+    tail.line(to: NSPoint(x: r.minX + w * 0.42, y: r.minY + w * 0.17))
+    tail.close()
+    bubble.setFill(); path.fill(); tail.fill()
+    let cols = [NSColor(hex: "#3355FF"), NSColor(hex: "#16C79A"), NSColor(hex: "#3355FF")]
+    let dr = w * 0.085, cy = b.midY
+    for (i, x) in [0.30, 0.50, 0.70].enumerated() {
+        cols[i].setFill()
+        NSBezierPath(ovalIn: NSRect(x: r.minX + w * CGFloat(x) - dr, y: cy - dr, width: dr * 2, height: dr * 2)).fill()
+    }
+}
 
 let bubbleSymbols: [(String, String)] = [
     ("Два облачка", "bubble.left.and.bubble.right.fill"), ("Облачко", "bubble.left.fill"),
@@ -476,6 +501,7 @@ let bubbleSymbols: [(String, String)] = [
     ("Самолётик", "paperplane.fill"), ("Телефон", "phone.fill"), ("Звезда", "star.fill"),
     ("Сердце", "heart.fill"), ("Молния", "bolt.fill"), ("Колокольчик", "bell.fill"),
     ("Человечки", "person.2.fill"), ("Сетка", "square.grid.2x2.fill"),
+    ("Знак te'm", "tem.logo"),
 ]
 
 func iconsDir() -> URL {
@@ -976,12 +1002,17 @@ final class BubbleView: NSView {
             NSGraphicsContext.restoreGraphicsState()
         } else {
             NSGradient(starting: NSColor(hex: theme.c1), ending: NSColor(hex: theme.c2))?.draw(in: path, angle: -60)
+            if symbol == temSymbol {
+                let m = circle.width * 0.52
+                drawTemMark(in: NSRect(x: circle.midX - m / 2, y: circle.midY - m * 0.47, width: m, height: m))
+            } else {
             let cfg = NSImage.SymbolConfiguration(pointSize: circle.width * 0.36, weight: .semibold)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(hex: theme.fg)]))
             if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(cfg) {
                 let s = img.size
                 img.draw(in: NSRect(x: circle.midX - s.width / 2, y: circle.midY - s.height / 2, width: s.width, height: s.height))
+            }
             }
         }
         (theme.c1 == "#FFFFFF" ? NSColor.black.withAlphaComponent(0.12) : NSColor.white.withAlphaComponent(0.25)).setStroke()
@@ -2379,19 +2410,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     // Вид плавающей кнопки
     var bubbleCustomURL: URL { iconsDir().appendingPathComponent("bubble.png") }
 
+    var defaultThemeIndex: Int { isTEM ? temThemeIndex : 0 }
+    var defaultSymbol: String { isTEM ? temSymbol : bubbleSymbols[0].1 }
+
     func applyBubbleLook() {
         guard let v = bubbleView else { return }
-        let ti = d.integer(forKey: "bubbleTheme")
+        // te'm: один раз ставим фирменный вид кнопки, дальше пользователь может выбрать свой
+        if isTEM && !d.bool(forKey: "temLookV1") {
+            d.set(true, forKey: "temLookV1")
+            d.set(temThemeIndex, forKey: "bubbleTheme")
+            d.set(temSymbol, forKey: "bubbleSymbol")
+            d.set(false, forKey: "bubbleCustom")
+        }
+        let ti = d.object(forKey: "bubbleTheme") == nil ? defaultThemeIndex : d.integer(forKey: "bubbleTheme")
         v.theme = bubbleThemes.indices.contains(ti) ? bubbleThemes[ti] : bubbleThemes[0]
-        v.symbol = d.string(forKey: "bubbleSymbol") ?? bubbleSymbols[0].1
+        v.symbol = d.string(forKey: "bubbleSymbol") ?? defaultSymbol
         v.customImage = d.bool(forKey: "bubbleCustom") ? NSImage(contentsOf: bubbleCustomURL) : nil
     }
 
     func bubbleLookMenu() -> NSMenu {
         let m = NSMenu()
         let custom = d.bool(forKey: "bubbleCustom")
-        let ti = d.integer(forKey: "bubbleTheme")
-        let sym = d.string(forKey: "bubbleSymbol") ?? bubbleSymbols[0].1
+        let ti = d.object(forKey: "bubbleTheme") == nil ? defaultThemeIndex : d.integer(forKey: "bubbleTheme")
+        let sym = d.string(forKey: "bubbleSymbol") ?? defaultSymbol
 
         let colorItem = NSMenuItem(title: "Цвет", action: nil, keyEquivalent: "")
         let cm = NSMenu()
@@ -2416,7 +2457,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             it.target = self
             it.tag = i
             it.state = !custom && s == sym ? .on : .off
-            it.image = NSImage(systemSymbolName: s, accessibilityDescription: nil)
+            it.image = s == temSymbol
+                ? NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in drawTemMark(in: r, bubble: NSColor(hex: "#3355FF")); return true }
+                : NSImage(systemSymbolName: s, accessibilityDescription: nil)
             sm.addItem(it)
         }
         symItem.submenu = sm
