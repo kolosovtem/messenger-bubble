@@ -107,6 +107,234 @@ for (const type of ['dragenter', 'dragover', 'drop']) {
 return 'drop';
 """
 
+
+// MARK: - Добрый Inbox: отправка ответа в чат по имени собеседника
+let inboxSendJS = """
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const norm = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+const target = norm(name);
+const host = location.host;
+const vis = e => e && e.offsetParent !== null;
+function fire(el) {
+  const r = el.getBoundingClientRect();
+  const o = {bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0};
+  for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+    el.dispatchEvent(t.indexOf('pointer') === 0 ? new PointerEvent(t, o) : new MouseEvent(t, o));
+}
+function insert(el, txt) {
+  el.focus();
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    d.set.call(el, txt); el.dispatchEvent(new Event('input', {bubbles: true})); return;
+  }
+  const sel = getSelection(), rg = document.createRange();
+  rg.selectNodeContents(el); rg.collapse(false); sel.removeAllRanges(); sel.addRange(rg);
+  if (!document.execCommand('insertText', false, txt)) {
+    const dt = new DataTransfer(); dt.setData('text/plain', txt);
+    el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  }
+}
+function enter(el) {
+  for (const t of ['keydown', 'keypress', 'keyup'])
+    el.dispatchEvent(new KeyboardEvent(t, {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+}
+let P;
+if (host.indexOf('whatsapp') >= 0) P = {
+  list: '#pane-side span[title], [aria-label] [role="grid"] span[title], [role="listitem"] span[title], [role="row"] span[title]',
+  header: '#main header span[title], #main header span[dir="auto"]',
+  search: '#side [contenteditable="true"], #side input, input[aria-label*="Search"], input[aria-label*="Поиск"], [aria-label*="Search"][contenteditable="true"], [aria-label*="Поиск"][contenteditable="true"]',
+  composer: '#main footer [contenteditable="true"]',
+  send: '#main footer button[aria-label="Send"], #main footer button[aria-label="Отправить"], #main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]',
+  row: '[role="listitem"], [role="row"], [role="gridcell"], [tabindex="-1"]'};
+else if (host.indexOf('telegram') >= 0) P = {
+  list: '.chatlist-chat .peer-title, .search-group .peer-title, .ListItem.Chat .fullName, .ListItem .fullName, .chat-item-clickable .fullName',
+  header: '.chat-info .peer-title, .top .peer-title, .ChatInfo .fullName, .MiddleHeader .fullName',
+  search: '.input-search input, #telegram-search-input, input.input-search-input',
+  composer: '.input-message-input[contenteditable="true"]:not(.input-field-input-fake), #editable-message-text',
+  send: 'button.btn-send, .btn-send-container button, button.Button.send, button.send, button[aria-label="Send Message"]',
+  row: 'a.chatlist-chat, a.row, .chatlist-chat, .ListItem-button, .ListItem'};
+else P = {
+  list: 'span, div, h3, h4, p, a',
+  header: 'header, h1, h2, [class*="header"] [class*="title"], [class*="Header"] [class*="name"]',
+  search: 'input[type="search"], input[placeholder*="Поиск"], input[placeholder*="Search"], input[aria-label*="Поиск"], input[aria-label*="Search"]',
+  composer: '[contenteditable="true"][role="textbox"], [contenteditable="true"], textarea',
+  send: 'button[aria-label*="Send"], button[aria-label*="Отправ"], button[title*="Отправ"], [data-testid*="send"]',
+  row: 'a, [role="link"], [role="listitem"], [role="row"], [role="button"], li'};
+function findInList() {
+  for (const e of document.querySelectorAll(P.list)) {
+    if (!vis(e) || e.childElementCount > 2) continue;
+    const t = norm(e.getAttribute('title') || e.textContent);
+    if (t === target) return e.closest(P.row) || e;
+  }
+  return null;
+}
+function headerOk() {
+  for (const e of document.querySelectorAll(P.header)) {
+    if (!vis(e)) continue;
+    const t = norm(e.getAttribute('title') || e.textContent);
+    if (t === target || (t.length < target.length + 40 && t.indexOf(target) === 0)) return true;
+  }
+  return false;
+}
+if (!headerOk()) {
+  let row = findInList();
+  if (!row) {
+    const s = Array.from(document.querySelectorAll(P.search)).find(vis);
+    if (s) { insert(s, name); for (let i = 0; i < 8 && !row; i++) { await sleep(500); row = findInList(); } }
+  }
+  if (!row) return 'Чат «' + name + '» не найден в мессенджере';
+  fire(row);
+  for (let i = 0; i < 10 && !headerOk(); i++) await sleep(400);
+  if (!headerOk()) return 'Не удалось открыть чат «' + name + '»';
+}
+let c = null;
+for (let i = 0; i < 12 && !c; i++) { c = Array.from(document.querySelectorAll(P.composer)).find(vis); if (!c) await sleep(300); }
+if (!c) return 'Нет поля для ответа';
+insert(c, text);
+await sleep(450);
+const b = Array.from(document.querySelectorAll(P.send)).find(vis);
+if (b) fire(b.closest('button') || b); else enter(c);
+await sleep(900);
+const left = norm(c.value !== undefined ? c.value : c.textContent);
+if (left && left === norm(text)) {
+  enter(c); await sleep(700);
+  if (norm(c.value !== undefined ? c.value : c.textContent) === norm(text)) return 'Мессенджер не отправил сообщение';
+}
+return 'ok';
+"""
+
+func inboxKind(_ url: String) -> String {
+    let h = (URL(string: url)?.host ?? "").lowercased()
+    let map: [(String, String)] = [("telegram", "telegram"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("max.ru", "max"),
+        ("vk.com", "vk"), ("messenger.com", "messenger"), ("linkedin", "linkedin"), ("discord", "discord"), ("slack", "slack"), ("mail.google", "gmail")]
+    for (k, v) in map where h.contains(k) { return v }
+    return "other"
+}
+
+// Связь с сервером «Добрый Inbox»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
+final class InboxBridge {
+    weak var app: AppController?
+    private var timer: Timer?
+    private var busy = false
+    private var pending: [[String: Any]] = []
+    private(set) var status = "не подключено"
+    private(set) var online = false
+    let d = UserDefaults.standard
+
+    var server: String {
+        get { d.string(forKey: "inboxServer") ?? "" }
+        set { d.set(newValue, forKey: "inboxServer") }
+    }
+    var token: String {
+        get { d.string(forKey: "inboxToken") ?? "" }
+        set { d.set(newValue, forKey: "inboxToken") }
+    }
+    var enabled: Bool { !server.isEmpty && !token.isEmpty }
+
+    func start() {
+        timer?.invalidate(); timer = nil
+        online = false
+        guard enabled else { status = "не подключено"; return }
+        status = "подключение…"
+        hello()
+        let t = Timer(timeInterval: 4, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func stop() { timer?.invalidate(); timer = nil; online = false; status = "не подключено" }
+
+    private func url(_ a: String) -> URL? {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !s.hasPrefix("http") { s = "https://" + s }
+        if s.hasSuffix("index.php") { s = String(s.dropLast(9)) }
+        if !s.hasSuffix("/") { s += "/" }
+        return URL(string: s + "api.php?a=" + a)
+    }
+
+    func call(_ a: String, _ body: [String: Any]?, done: @escaping ([String: Any]?, String?) -> Void) {
+        guard let u = url(a) else { done(nil, "Неверный адрес сервера"); return }
+        var r = URLRequest(url: u, timeoutInterval: 25)
+        r.httpMethod = body == nil ? "GET" : "POST"
+        r.setValue(token, forHTTPHeaderField: "X-Bridge-Token")
+        if let b = body {
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: b)
+        }
+        URLSession.shared.dataTask(with: r) { data, resp, err in
+            var j: [String: Any]? = nil
+            if let data = data { j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+            var e: String? = err?.localizedDescription
+            if e == nil, let m = j?["error"] as? String { e = m }
+            if e == nil, j == nil { e = "Сервер ответил непонятно (код \((resp as? HTTPURLResponse)?.statusCode ?? 0))" }
+            DispatchQueue.main.async {
+                if let e = e { self.online = false; self.status = "ошибка: " + e } else { self.online = true; self.status = "на связи" }
+                done(e == nil ? j : nil, e)
+            }
+        }.resume()
+    }
+
+    func channel(_ t: ServiceTab) -> [String: Any] {
+        ["key": t.service.id, "kind": inboxKind(t.service.url), "name": t.service.name]
+    }
+
+    func hello(done: ((String?) -> Void)? = nil) {
+        let chans = (app?.tabs ?? []).map { channel($0) }
+        call("bridge_hello", ["channels": chans]) { _, e in done?(e) }
+    }
+
+    // Входящее сообщение из уведомления мессенджера
+    func push(_ tab: ServiceTab, title: String, body: String) {
+        guard enabled else { return }
+        let chat = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !chat.isEmpty, !text.isEmpty else { return }
+        pending.append(["channel": channel(tab), "chat": chat, "text": text])
+        if pending.count > 300 { pending.removeFirst(pending.count - 300) }
+        flush()
+    }
+
+    private var flushing = false
+    private func flush() {
+        guard !flushing, let item = pending.first else { return }
+        flushing = true
+        call("bridge_push", item) { [weak self] _, e in
+            guard let self = self else { return }
+            self.flushing = false
+            if e == nil || (e ?? "").contains("Пустое") { if !self.pending.isEmpty { self.pending.removeFirst() }; self.flush() }
+        }
+    }
+
+    private func tick() {
+        flush()
+        guard !busy else { return }
+        busy = true
+        call("bridge_outbox", nil) { [weak self] j, _ in
+            guard let self = self else { return }
+            let list = j?["messages"] as? [[String: Any]] ?? []
+            self.deliver(list, 0)
+        }
+    }
+
+    private func deliver(_ list: [[String: Any]], _ i: Int) {
+        guard i < list.count else { busy = false; return }
+        let m = list[i]
+        let id = m["id"] as? Int ?? Int("\(m["id"] ?? "0")") ?? 0
+        let key = m["channel"] as? String ?? ""
+        let chat = m["chat"] as? String ?? ""
+        let text = m["text"] as? String ?? ""
+        guard let tab = app?.tabs.first(where: { $0.service.id == key }) else {
+            call("bridge_ack", ["id": id, "ok": 0, "error": "Вкладка мессенджера не найдена"]) { _, _ in }
+            deliver(list, i + 1); return
+        }
+        tab.sendText(chat: chat, text: text) { [weak self] res in
+            guard let self = self else { return }
+            self.call("bridge_ack", ["id": id, "ok": res == "ok" ? 1 : 0, "error": res == "ok" ? "" : res]) { _, _ in }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.deliver(list, i + 1) }
+        }
+    }
+}
+
 // MARK: - Помощники
 
 extension NSColor {
@@ -353,6 +581,16 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     // Открыть чат того, кто написал последним
     func openLastChat() {
         webView.evaluateJavaScript("window.__bubbleOpenLast && window.__bubbleOpenLast()", completionHandler: nil)
+    }
+
+    // Отправить ответ из «Добрый Inbox» в чат по имени
+    func sendText(chat: String, text: String, done: @escaping (String) -> Void) {
+        webView.callAsyncJavaScript(inboxSendJS, arguments: ["name": chat, "text": text], in: nil, in: .page) { r in
+            switch r {
+            case .success(let v): done(v as? String ?? "ok")
+            case .failure(let e): done("Ошибка страницы: " + e.localizedDescription)
+            }
+        }
     }
 
     // Вставить файлы прямо в поле сообщения открытого чата
@@ -967,6 +1205,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         set { d.set(newValue, forKey: "genieAnimation") }
     }
     var genieRunning = false
+    let inbox = InboxBridge()
 
     var peekOn: Bool {
         get { d.object(forKey: "peekAnimation") as? Bool ?? true }
@@ -1003,6 +1242,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let savedId = d.string(forKey: "selectedId")
         select(tabs.firstIndex { $0.service.id == savedId } ?? 0, focus: false)
         setupBubble()
+        inbox.app = self
+        inbox.start()
 
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
@@ -1629,6 +1870,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     // MARK: Уведомления
 
     func handleWebNotification(tab: ServiceTab, title: String, body: String) {
+        inbox.push(tab, title: title, body: body)
         let visible = panel.isVisible && panel.isKeyWindow && currentTab === tab
         if visible { return }
         tab.hasNew = true
@@ -2180,6 +2422,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         m.addItem(add)
         m.addItem(.separator())
 
+        let inboxItem = NSMenuItem(title: inbox.enabled ? "Добрый Inbox: \(inbox.status)" : "Подключить к Добрый Inbox…", action: #selector(inboxSetup), keyEquivalent: "")
+        inboxItem.target = self
+        inboxItem.state = inbox.enabled && inbox.online ? .on : .off
+        m.addItem(inboxItem)
+        m.addItem(.separator())
+
         let notif = NSMenuItem(title: "Уведомления", action: #selector(toggleNotifications), keyEquivalent: "")
         notif.target = self
         notif.state = notificationsOn ? .on : .off
@@ -2363,6 +2611,42 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     @objc func removeTabAction(_ s: NSMenuItem) { removeService(s.tag) }
 
     @objc func toggleNotifications() { notificationsOn.toggle() }
+
+    // Окно подключения к серверу «Добрый Inbox»
+    @objc func inboxSetup() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Добрый Inbox"
+        a.informativeText = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в Inbox: Настройки → Подключить мессенджеры.\n\nСейчас: \(inbox.status)"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 58))
+        let srv = NSTextField(frame: NSRect(x: 0, y: 32, width: 340, height: 24))
+        srv.placeholderString = "Адрес, например https://inbox.dobroe.agency/"
+        srv.stringValue = inbox.server
+        let key = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        key.placeholderString = "Ключ подключения"
+        key.stringValue = inbox.token
+        box.addSubview(srv); box.addSubview(key)
+        a.accessoryView = box
+        a.addButton(withTitle: "Подключить")
+        a.addButton(withTitle: "Отмена")
+        if inbox.enabled { a.addButton(withTitle: "Отключить") }
+        a.window.initialFirstResponder = srv
+        let r = a.runModal()
+        if r == .alertFirstButtonReturn {
+            inbox.server = srv.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            inbox.token = key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            inbox.start()
+            inbox.hello { [weak self] e in
+                let b = NSAlert()
+                b.messageText = e == nil ? "Подключено к Добрый Inbox" : "Не получилось подключиться"
+                b.informativeText = e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым."
+                b.runModal()
+                _ = self
+            }
+        } else if r == .alertThirdButtonReturn {
+            inbox.server = ""; inbox.token = ""; inbox.stop()
+        }
+    }
     @objc func toggleGenie() { genieOn.toggle() }
     @objc func togglePeek() { peekOn.toggle(); if !peekOn { hideAllPeeks() } }
 
