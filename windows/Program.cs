@@ -24,6 +24,17 @@ using Microsoft.Win32;
 
 namespace MessengerBubble
 {
+    static class Brand
+    {
+#if TEM
+        public const string Short = "TEM";
+        public const string Full = "Te'Message";
+#else
+        public const string Short = "Мессенджеры";
+        public const string Full = "Мессенджеры в кнопке";
+#endif
+    }
+
     // ---------- Константы и данные ----------
 
     record Preset(string Name, string Url, string Color, int Width = 460);
@@ -603,7 +614,7 @@ return 'drop';
         bool ready;
         readonly Dictionary<string, TaskCompletionSource<string>> sendWaits = new();
 
-        // Отправить ответ из «Добрый Inbox» в чат по имени
+        // Отправить ответ из «TEM» в чат по имени
         public async Task<string> SendTextAsync(string chat, string text)
         {
             var c = Web.CoreWebView2;
@@ -853,7 +864,7 @@ return 'drop';
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            Text = "Мессенджеры";
+            Text = Brand.Short;
             // Файл перетаскивают на кнопку: открываем окно, чтобы бросить файл в чат
             AllowDrop = true;
             DragEnter += (s, e) => { e.Effect = DragDropEffects.Copy; FileHover?.Invoke(); };
@@ -1345,7 +1356,7 @@ return 'drop';
             BackColor = U.C("#F3F3F5");
             Padding = new Padding(U.Sc(6), 0, U.Sc(6), U.Sc(6));
             MinimumSize = new Size(U.Sc(360), U.Sc(420));
-            Text = "Мессенджеры";
+            Text = Brand.Short;
             Icon = AppIcon.Get();
             KeyPreview = true;
             var holder = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0) };
@@ -1460,7 +1471,7 @@ return 'drop';
 
     // ---------- Приложение ----------
 
-    // Связь с сервером «Добрый Inbox»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
+    // Связь с сервером «TEM»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
     class InboxBridge
     {
         static readonly System.Net.Http.HttpClient http = new() { Timeout = TimeSpan.FromSeconds(25) };
@@ -1622,7 +1633,7 @@ return 'drop';
             catch (WebView2RuntimeNotFoundException)
             {
                 if (MessageBox.Show("Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?",
-                        "Мессенджеры", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        Brand.Short, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     U.Open("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                 ExitThread();
                 return;
@@ -1951,7 +1962,7 @@ return 'drop';
         void SetupTray()
         {
             tray.Icon = AppIcon.Get();
-            tray.Text = "Мессенджеры в кнопке";
+            tray.Text = Brand.Full;
             tray.Visible = true;
             tray.MouseClick += (s, e) =>
             {
@@ -2029,7 +2040,7 @@ return 'drop';
             bubble.Dot = total == 0 && tabs.Any(t => t.HasNew);
             bubble.Render();
             foreach (Control c in panel.Tabs.Controls) c.Invalidate();
-            tray.Text = total > 0 ? $"Мессенджеры: {total} непрочитанных" : "Мессенджеры в кнопке";
+            tray.Text = total > 0 ? $"{Brand.Short}: {total} непрочитанных" : Brand.Full;
         }
 
         void SaveSoon() { saveTimer.Stop(); saveTimer.Start(); }
@@ -2266,7 +2277,7 @@ return 'drop';
         DialogResult Ask(string text, string yes)
         {
             suppress++;
-            try { return MessageBox.Show(panel.Visible ? panel : null, text, "Мессенджеры", MessageBoxButtons.YesNo, MessageBoxIcon.Question); }
+            try { return MessageBox.Show(panel.Visible ? panel : null, text, Brand.Short, MessageBoxButtons.YesNo, MessageBoxIcon.Question); }
             finally { suppress--; }
         }
 
@@ -2407,13 +2418,13 @@ return 'drop';
             return list.ToArray();
         }
 
-        // Окно подключения к серверу «Добрый Inbox»
+        // Окно подключения к серверу «TEM»
         void InboxSetup()
         {
-            using var f = new Form { Text = "Добрый Inbox", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            using var f = new Form { Text = "TEM", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(440, 230), Font = new Font("Segoe UI", 9.5f), TopMost = true };
-            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в Inbox: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
-            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://inbox.dobroe.agency/", Text = St.InboxServer };
+            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в TEM: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
+            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://tem.kg/", Text = St.InboxServer };
             var key = new TextBox { Left = 16, Top = 116, Width = 408, PlaceholderText = "Ключ подключения", Text = St.InboxToken };
             var ok = new Button { Text = "Подключить", Left = 16, Top = 170, Width = 120, DialogResult = DialogResult.OK };
             var off = new Button { Text = "Отключить", Left = 144, Top = 170, Width = 120, DialogResult = DialogResult.Abort, Visible = inbox.Enabled };
@@ -2429,7 +2440,7 @@ return 'drop';
                 {
                     var e = await inbox.Hello();
                     MessageBox.Show(e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым.",
-                        e == null ? "Подключено к Добрый Inbox" : "Не получилось подключиться", MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                        e == null ? "Подключено к TEM" : "Не получилось подключиться", MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 }));
             }
             else if (r == DialogResult.Abort) { St.InboxServer = ""; St.InboxToken = ""; Store.Save(); inbox.Stop(); }
@@ -2453,7 +2464,7 @@ return 'drop';
 
             if (inbox != null)
             {
-                m.Items.Add(Item(inbox.Enabled ? "Добрый Inbox: " + inbox.Status : "Подключить к Добрый Inbox…", InboxSetup, null, inbox.Enabled && inbox.Online));
+                m.Items.Add(Item(inbox.Enabled ? "TEM: " + inbox.Status : "Подключить к TEM…", InboxSetup, null, inbox.Enabled && inbox.Online));
                 m.Items.Add(new ToolStripSeparator());
             }
             m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
