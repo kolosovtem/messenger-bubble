@@ -1,0 +1,20 @@
+name: Mac build check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'main.swift'
+      - 'build.sh'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: |
+          swiftc -O -parse-as-library -swift-version 5 -framework AppKit -framework WebKit -framework UserNotifications -framework Carbon -framework ServiceManagement -framework UniformTypeIdentifiers -target arm64-apple-macos13.0 main.swift -o MessengerBubble
+          ls -la MessengerBubble
