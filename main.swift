@@ -203,6 +203,44 @@ if (left && left === norm(text)) {
 return 'ok';
 """
 
+
+// Непрочитанные чаты из списка слева: имя и последнее сообщение (на случай, если мессенджер не прислал уведомление)
+let inboxScanJS = """
+(function(){
+  const out = [];
+  const vis = e => e && e.offsetParent !== null;
+  const txt = e => e ? (e.getAttribute('title') || e.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+  const h = location.host;
+  function badgeNum(row, sels) {
+    for (const s of sels) { const b = row.querySelector(s); if (b && vis(b)) { const n = parseInt((b.textContent || '').replace(/\\D/g, '')); return isNaN(n) ? 1 : n; } }
+    return 0;
+  }
+  if (h.indexOf('whatsapp') >= 0) {
+    document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]').forEach(row => {
+      const n = badgeNum(row, ['span[aria-label*="unread" i]', 'span[aria-label*="непрочитан" i]', 'span[aria-label*="Непрочитан"]']);
+      if (!n) return;
+      const titles = Array.from(row.querySelectorAll('span[title]')).filter(vis);
+      if (titles.length < 1) return;
+      const name = txt(titles[0]);
+      let text = titles.length > 1 ? txt(titles[titles.length - 1]) : '';
+      if (!text) { const sp = Array.from(row.querySelectorAll('span[dir="ltr"], span[dir="auto"]')).map(txt).filter(t => t && t !== name); text = sp[sp.length - 1] || ''; }
+      if (name && text && text !== name) out.push({chat: name, text: text});
+    });
+  } else if (h.indexOf('telegram') >= 0) {
+    document.querySelectorAll('.chatlist-chat, .ListItem.Chat').forEach(row => {
+      if (!vis(row)) return;
+      const n = badgeNum(row, ['.badge.badge-unread:not(.is-muted)', '.dialog-subtitle-badge-unread', '.badge-unread', '.ChatBadge.unread:not(.muted)', '.ChatBadge:not(.muted):not(.pinned)']);
+      if (!n) return;
+      const name = txt(row.querySelector('.peer-title, .fullName, h3'));
+      const sub = row.querySelector('.row-subtitle, .dialog-subtitle, .last-message, .subtitle');
+      let text = sub ? txt(sub.querySelector('.last-message-text, .message, .subtitle-text') || sub) : '';
+      if (name && text) out.push({chat: name, text: text});
+    });
+  }
+  return JSON.stringify(out.slice(0, 30));
+})()
+"""
+
 func inboxKind(_ url: String) -> String {
     let h = (URL(string: url)?.host ?? "").lowercased()
     let map: [(String, String)] = [("telegram", "telegram"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("max.ru", "max"),
@@ -284,12 +322,12 @@ final class InboxBridge {
     }
 
     // Входящее сообщение из уведомления мессенджера
-    func push(_ tab: ServiceTab, title: String, body: String) {
+    func push(_ tab: ServiceTab, title: String, body: String, scan: Bool = false) {
         guard enabled else { return }
         let chat = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !chat.isEmpty, !text.isEmpty else { return }
-        pending.append(["channel": channel(tab), "chat": chat, "text": text])
+        pending.append(["channel": channel(tab), "chat": chat, "text": text, "scan": scan ? 1 : 0])
         if pending.count > 300 { pending.removeFirst(pending.count - 300) }
         flush()
     }
@@ -305,7 +343,30 @@ final class InboxBridge {
         }
     }
 
+    private var tickN = 0
+    private var lastScan: [String: String] = [:]
+
+    // Раз в 8 секунд смотрим список чатов в каждой вкладке
+    private func scanTabs() {
+        for tab in app?.tabs ?? [] {
+            tab.webView.evaluateJavaScript(inboxScanJS) { [weak self, weak tab] r, _ in
+                guard let self = self, let tab = tab, let s = r as? String,
+                      let d = s.data(using: .utf8),
+                      let list = (try? JSONSerialization.jsonObject(with: d)) as? [[String: String]] else { return }
+                for it in list {
+                    let chat = it["chat"] ?? "", text = it["text"] ?? ""
+                    let key = tab.service.id + "|" + chat
+                    if self.lastScan[key] == text { continue }
+                    self.lastScan[key] = text
+                    self.push(tab, title: chat, body: text, scan: true)
+                }
+            }
+        }
+    }
+
     private func tick() {
+        tickN += 1
+        if tickN % 2 == 0 { scanTabs() }
         flush()
         guard !busy else { return }
         busy = true
