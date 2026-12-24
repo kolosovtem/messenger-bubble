@@ -2423,8 +2423,8 @@ return 'drop';
         {
             using var f = new Form { Text = "TEM", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(440, 230), Font = new Font("Segoe UI", 9.5f), TopMost = true };
-            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в TEM: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
-            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://tem.kg/", Text = St.InboxServer };
+            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
+            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://tem.kg/", Text = St.InboxServer == "" ? "https://tem.kg/" : St.InboxServer };
             var key = new TextBox { Left = 16, Top = 116, Width = 408, PlaceholderText = "Ключ подключения", Text = St.InboxToken };
             var ok = new Button { Text = "Подключить", Left = 16, Top = 170, Width = 120, DialogResult = DialogResult.OK };
             var off = new Button { Text = "Отключить", Left = 144, Top = 170, Width = 120, DialogResult = DialogResult.Abort, Visible = inbox.Enabled };
@@ -2439,7 +2439,7 @@ return 'drop';
                 panel.BeginInvoke(new Action(async () =>
                 {
                     var e = await inbox.Hello();
-                    MessageBox.Show(e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым.",
+                    MessageBox.Show(e ?? "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым.",
                         e == null ? "Подключено к TEM" : "Не получилось подключиться", MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 }));
             }
