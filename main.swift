@@ -988,8 +988,9 @@ final class BubbleView: NSView {
         tracking = t
     }
 
-    override func mouseEntered(with event: NSEvent) { window?.animator().alphaValue = 1.0 }
-    override func mouseExited(with event: NSEvent) { window?.animator().alphaValue = 0.92 }
+    var onHover: ((Bool) -> Void)?
+    override func mouseEntered(with event: NSEvent) { window?.animator().alphaValue = 1.0; onHover?(true) }
+    override func mouseExited(with event: NSEvent) { window?.animator().alphaValue = 0.92; onHover?(false) }
 
     override func draw(_ dirtyRect: NSRect) {
         let inset = bounds.width * 0.1
@@ -1378,8 +1379,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             guard let self = self else { return }
             NSMenu.popUpContextMenu(self.buildMenu(), with: e, for: self.bubbleView)
         }
-        v.onDragEnd = { [weak self] in self?.snapBubble(); self?.restorePeeks() }
-        v.onDragStart = { [weak self] in self?.hideAllPeeks() }
+        v.onDragEnd = { [weak self] in self?.snapBubble(); self?.restorePeeks(); self?.scheduleTuck() }
+        v.onDragStart = { [weak self] in self?.tuckWork?.cancel(); self?.bubbleTucked = false; self?.hideAllPeeks() }
+        v.onHover = { [weak self] inside in
+            guard let self = self else { return }
+            if inside { self.untuckBubble(animated: true) } else { self.scheduleTuck() }
+        }
         v.registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .pdf, .string])
         v.onFileHover = { [weak self] in
             guard let self = self else { return }
@@ -1396,6 +1401,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         placeBubble()
         if showBubble { w.orderFrontRegardless() }
         refreshBadges()
+        scheduleTuck(delay: 2.5)
     }
 
     func defaultBubbleOrigin() -> NSPoint {
@@ -1421,6 +1427,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let vf = screen.visibleFrame
         f.origin.x = min(max(f.origin.x, vf.minX + 2), vf.maxX - f.width - 2)
         f.origin.y = min(max(f.origin.y, vf.minY + 2), vf.maxY - f.height - 2)
+        // В угол: к ближайшему углу. За край: к ближайшему левому или правому краю
+        if hideMode != 0 { f.origin.x = center.x < vf.midX ? vf.minX + 2 : vf.maxX - f.width - 2 }
+        if hideMode == 1 { f.origin.y = center.y < vf.midY ? vf.minY + 2 : vf.maxY - f.height - 2 }
+        bubbleTucked = false
         bubbleWindow.setFrameOrigin(f.origin)
         d.set(NSStringFromPoint(f.origin), forKey: "bubbleOrigin")
     }
@@ -1430,13 +1440,76 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         placeBubble()
     }
 
+    // MARK: Кнопка прячется в угол или за край экрана
+
+    var hideMode: Int { d.integer(forKey: "bubbleHide") }
+    var bubbleTucked = false
+    var tuckWork: DispatchWorkItem?
+
+    // Где кнопка стоит, когда видна целиком (по нему ставятся окно и иконки)
+    var bubbleHomeFrame: NSRect {
+        guard bubbleTucked, let s = d.string(forKey: "bubbleOrigin") else { return bubbleWindow.frame }
+        return NSRect(origin: NSPointFromString(s), size: bubbleWindow.frame.size)
+    }
+
+    func scheduleTuck(delay: Double = 1.2) {
+        tuckWork?.cancel()
+        guard hideMode != 0 else { return }
+        let w = DispatchWorkItem { [weak self] in self?.tuckBubble() }
+        tuckWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+    }
+
+    func tuckBubble() {
+        guard hideMode != 0, !bubbleTucked, showBubble, bubbleWindow.isVisible, !panel.isVisible, !genieRunning else { return }
+        if bubbleWindow.frame.contains(NSEvent.mouseLocation) { scheduleTuck(); return }
+        let home = bubbleWindow.frame
+        let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: home.midX, y: home.midY)) } ?? bubbleWindow.screen ?? NSScreen.screens[0]
+        let sf = screen.frame, vf = screen.visibleFrame
+        var t = home
+        let keep: CGFloat = hideMode == 1 ? 0.42 : 0.32   // сколько кнопки остаётся видно
+        t.origin.x = home.midX < sf.midX ? sf.minX - home.width * (1 - keep) : sf.maxX - home.width * keep
+        if hideMode == 1 { t.origin.y = home.midY < vf.midY ? vf.minY - home.height * (1 - keep) : vf.maxY - home.height * keep }
+        bubbleTucked = true
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.25
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bubbleWindow.animator().setFrame(t, display: true)
+        }
+    }
+
+    func untuckBubble(animated: Bool) {
+        tuckWork?.cancel()
+        guard bubbleTucked else { return }
+        let home = bubbleHomeFrame
+        bubbleTucked = false
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                bubbleWindow.animator().setFrame(home, display: true)
+            }
+        } else {
+            bubbleWindow.setFrame(home, display: true)
+        }
+    }
+
+    @objc func hideModeAction(_ s: NSMenuItem) {
+        untuckBubble(animated: false)
+        d.set(s.tag, forKey: "bubbleHide")
+        snapBubble()
+        scheduleTuck(delay: 0.8)
+    }
+
     func setBubbleSize(_ s: CGFloat) {
+        untuckBubble(animated: false)
         let old = bubbleWindow.frame
         bubbleSize = s
         let f = NSRect(x: old.midX - s / 2, y: old.midY - s / 2, width: s, height: s)
         bubbleWindow.setFrame(f, display: true)
         bubbleView.needsDisplay = true
         snapBubble()
+        scheduleTuck()
     }
 
     // MARK: Окно
@@ -1540,7 +1613,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     func positionPanel(animate: Bool = false) {
-        let b = bubbleWindow.frame
+        let b = bubbleHomeFrame
         let screen = bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]
         let vf = screen.visibleFrame
         var size = preferredSize()
@@ -1560,6 +1633,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     func showPanel() {
+        untuckBubble(animated: false)
         hideAllPeeks()
         if genieRunning { return }
         let wasVisible = panel.isVisible
@@ -1614,6 +1688,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                 self.genieAnimate(image: img, panelRect: rect, appearing: false) {
                     self.genieRunning = false
                     self.restorePeeks()
+                    self.scheduleTuck()
                 }
             }
             return
@@ -1621,6 +1696,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         panel.orderOut(nil)
         if restoreFocus && NSApp.isActive { NSApp.hide(nil) }
         restorePeeks()
+        scheduleTuck()
     }
 
     // Снимок окна: панель вкладок + текущая страница
@@ -1660,7 +1736,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     // Эффект «джинн»: окно режется на полосы, каждая летит в кнопку или из неё со своей задержкой
     func genieAnimate(image: CGImage, panelRect: NSRect, appearing: Bool, completion: @escaping () -> Void) {
-        let bub = bubbleWindow.frame
+        let bub = bubbleHomeFrame
         let union = panelRect.union(bub).insetBy(dx: -12, dy: -12)
         let gw = NSWindow(contentRect: union, styleMask: [.borderless], backing: .buffered, defer: false)
         gw.isOpaque = false
@@ -1990,7 +2066,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     // Иконка мессенджера «выскакивает» из кнопки
     func peekTarget(slot: Int, size: CGFloat) -> NSRect {
-        let b = bubbleWindow.frame
+        let b = bubbleHomeFrame
         let center = NSPoint(x: b.midX, y: b.midY)
         let vf = (bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let base = atan2(vf.midY - center.y, vf.midX - center.x)
@@ -2032,7 +2108,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         var slot = 0
         while used.contains(slot) { slot += 1 }
         let target = peekTarget(slot: slot, size: size)
-        let b = bubbleWindow.frame
+        let b = bubbleHomeFrame
         let start = NSRect(x: b.midX - size * 0.15, y: b.midY - size * 0.15, width: size * 0.3, height: size * 0.3)
 
         let w = PeekWindow(contentRect: start, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -2197,7 +2273,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     func hidePeek(_ id: String) {
         guard let p = peeks.removeValue(forKey: id) else { return }
         p.work?.cancel()
-        let b = bubbleWindow.frame
+        let b = bubbleHomeFrame
         let s = p.win.frame.width * 0.3
         let end = NSRect(x: b.midX - s / 2, y: b.midY - s / 2, width: s, height: s)
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -2563,6 +2639,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let textItem = NSMenuItem(title: "Размер текста в мессенджерах", action: nil, keyEquivalent: "")
         textItem.submenu = textSizeMenu()
         m.addItem(textItem)
+
+        let hideItem = NSMenuItem(title: "Прятать кнопку", action: nil, keyEquivalent: "")
+        let hm = NSMenu()
+        for (i, t) in ["Не прятать", "В угол экрана", "За край экрана"].enumerated() {
+            let it = NSMenuItem(title: t, action: #selector(hideModeAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            it.state = hideMode == i ? .on : .off
+            hm.addItem(it)
+        }
+        hideItem.submenu = hm
+        m.addItem(hideItem)
 
         let lookItem = NSMenuItem(title: "Вид кнопки", action: nil, keyEquivalent: "")
         lookItem.submenu = bubbleLookMenu()
