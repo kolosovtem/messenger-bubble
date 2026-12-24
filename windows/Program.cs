@@ -549,14 +549,14 @@ return 'drop';
             p.CloseFigure();
         }
 
-        public static void Badge(Graphics g, int count, bool dot, float right, float top, float h, float font, bool border)
+        public static void Badge(Graphics g, int count, bool dot, float right, float top, float h, float font, bool border, float? left = null)
         {
             if (count <= 0 && !dot) return;
             string text = count > 99 ? "99+" : count > 0 ? count.ToString() : "";
             using var f = new Font("Segoe UI", font, FontStyle.Bold, GraphicsUnit.Pixel);
             float bh = text.Length == 0 ? h * 0.6f : h;
             float w = text.Length == 0 ? bh : Math.Max(bh, g.MeasureString(text, f).Width + bh * 0.2f);
-            var r = new RectangleF(right - w, top, w, bh);
+            var r = new RectangleF(left ?? right - w, top, w, bh);
             using var p = new GraphicsPath();
             RoundRect(p, r, bh / 2);
             using (var br = new SolidBrush(C("#FF3B30"))) g.FillPath(br, p);
@@ -925,6 +925,7 @@ return 'drop';
         bool down, dragging, hover;
         public BubbleTheme Theme = K.Themes[0];
         public string SymbolGlyph = "";
+        public bool BadgeLeft;
         public Image? CustomImage;
         public int Badge;
         public bool Dot;
@@ -1015,7 +1016,7 @@ return 'drop';
                 }
                 using (var pen = new Pen(Theme.C1 == "#FFFFFF" ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(70, 255, 255, 255), 1f))
                     g.DrawEllipse(pen, circle);
-                U.Badge(g, Badge, Dot, s - 1, 1, s * 0.3f, s * 0.18f, true);
+                U.Badge(g, Badge, Dot, s - 1, 1, s * 0.3f, s * 0.18f, true, BadgeLeft ? 1f : (float?)null);
             }
             Apply(bmp, hover ? (byte)255 : (byte)235);
         }
@@ -2046,6 +2047,9 @@ return 'drop';
             int y = home.Y;
             if (St.BubbleHide == 1) y = home.Y + home.Height / 2 < wa.Top + wa.Height / 2 ? wa.Top - (int)(home.Height * (1 - keep)) : wa.Bottom - (int)(home.Height * keep);
             tucked = true;
+            // Иконки мессенджеров прячутся вместе с кнопкой, счётчик переезжает на видимый край
+            HideAllPeeks();
+            bubble.BadgeLeft = home.X + home.Width / 2 >= sb.Left + sb.Width / 2;
             MoveBubble(new Point(x, y), 250);
         }
 
@@ -2055,6 +2059,8 @@ return 'drop';
             if (!tucked) return;
             var home = HomeBounds.Location;
             tucked = false;
+            bubble.BadgeLeft = false;
+            if (!panel.Visible) RestorePeeks();
             if (animated) MoveBubble(home, 180);
             else { moveTimer.Stop(); bubble.Location = home; bubble.Render(); }
         }
@@ -2355,8 +2361,8 @@ return 'drop';
             if (!St.PeekAnimation || !St.ShowBubble || !bubble.Visible) return;
             if (panel.Visible && Form.ActiveForm == panel && Current == t) return;
             if (!pendingPeeks.Contains(t.S.Id)) pendingPeeks.Add(t.S.Id);
-            // Окно открыто: иконка появится, когда оно спрячется
-            if (panel.Visible || genieRunning) return;
+            // Окно открыто или кнопка спрятана: иконка появится позже
+            if (panel.Visible || genieRunning || tucked) return;
             if (peeks.TryGetValue(t.S.Id, out var existing))
             {
                 existing.UpdateIcon();
@@ -2408,7 +2414,7 @@ return 'drop';
         async void RestorePeeks()
         {
             await Task.Delay(350);
-            if (panel.Visible || genieRunning) return;
+            if (panel.Visible || genieRunning || tucked) return;
             foreach (var id in pendingPeeks.ToList())
             {
                 if (peeks.ContainsKey(id)) continue;
