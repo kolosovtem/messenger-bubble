@@ -2691,11 +2691,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "TEM"
-        a.informativeText = "Сообщения из мессенджеров будут попадать в общий inbox команды, а ответы оттуда уйдут через это приложение. Адрес и ключ есть в Inbox: Настройки → Подключить мессенджеры.\n\nСейчас: \(inbox.status)"
+        a.informativeText = "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\n\nСейчас: \(inbox.status)"
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 58))
         let srv = NSTextField(frame: NSRect(x: 0, y: 32, width: 340, height: 24))
-        srv.placeholderString = "Адрес, например https://inbox.dobroe.agency/"
-        srv.stringValue = inbox.server
+        srv.placeholderString = "Адрес, например https://tem.kg/"
+        srv.stringValue = inbox.server.isEmpty ? "https://tem.kg/" : inbox.server
         let key = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         key.placeholderString = "Ключ подключения"
         key.stringValue = inbox.token
@@ -2713,7 +2713,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             inbox.hello { [weak self] e in
                 let b = NSAlert()
                 b.messageText = e == nil ? "Подключено к TEM" : "Не получилось подключиться"
-                b.informativeText = e ?? "Новые сообщения из мессенджеров появятся в Inbox. Оставьте приложение включённым."
+                b.informativeText = e ?? "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым."
                 b.runModal()
                 _ = self
             }
