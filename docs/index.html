@@ -1,18 +1,212 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Messenger Bubble - All your messengers in one floating button. Mac and Windows.</title><meta name="description" content="One round button over all windows. Click it and Telegram, WhatsApp, Instagram, Discord, Slack or any site opens in tabs.">
-<meta property="og:title" content="Messenger Bubble"><meta property="og:description" content="All your messengers in one floating button. Mac and Windows."><meta property="og:image" content="screenshot.png"><link rel="icon" href="icon.png">
-<style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color:#14151a;background:#f6f7fb;line-height:1.5}
-.w{max-width:880px;margin:0 auto;padding:56px 24px}header{display:flex;gap:20px;align-items:center}header img{width:88px;height:88px;border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.12)}
-h1{font-size:40px;margin:0;letter-spacing:-.5px}.tag{font-size:19px;color:#555a6b;margin:4px 0 0}.lead{font-size:18px;margin:32px 0 20px}
-.btns{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.b{padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none}.p{background:#14151a;color:#fff}.s{background:#f15f2c;color:#fff}
-.shot{width:100%;border-radius:16px;box-shadow:0 12px 30px rgba(0,0,0,.12);margin:16px 0 32px}ul{padding-left:20px;font-size:17px}li{margin:6px 0}
-h2{margin-top:40px}.cmd{display:flex;gap:8px;background:#14151a;color:#e8e8ef;border-radius:12px;padding:14px 16px;font:14px ui-monospace,Menlo,monospace;align-items:center}.cmd code{flex:1;overflow-x:auto;white-space:nowrap}
-.cmd button{background:#333645;color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}footer{margin-top:56px;color:#777b8a;font-size:14px}footer a{color:inherit}</style></head><body><div class="w">
-<header><img src="icon.png" alt=""><div><h1>Messenger Bubble</h1><p class="tag">All your messengers in one floating button. Mac and Windows.</p></div></header>
-<p class="lead">One round button over all windows. Click it and Telegram, WhatsApp, Instagram, Discord, Slack or any site opens in tabs.</p>
-<div class="btns"><a class="b p" href="#install">Install</a><a class="b p" href="https://github.com/kolosovtem/messenger-bubble">View on GitHub</a><a class="b s" href="https://boosty.to/gambody">Boosty</a></div>
-<img class="shot" src="screenshot.png" alt="Messenger Bubble"><ul><li>Floating button over all windows</li><li>Unread counter and notifications</li><li>Separate account in every tab</li><li>Any website as a tab</li><li>Mac and Windows, free and open source</li></ul>
-<h2 id="install">Install</h2><p>Open Terminal and paste one command. It downloads the source, builds the app on your Mac and puts it in Applications.</p>
-<div class="cmd"><code id="c">curl -fsSL https://raw.githubusercontent.com/kolosovtem/messenger-bubble/main/install.sh | bash</code><button onclick="navigator.clipboard.writeText(document.getElementById('c').textContent);this.textContent='Copied'">Copy</button></div>
-<p style="margin-top:32px"><a href="https://boosty.to/gambody">Support new free utilities: boosty.to/gambody</a></p>
-<footer>Made by Tem Kolosov, Dobroe.agency · <a href="https://github.com/kolosovtem/messenger-bubble">GitHub</a> · <a href="https://boosty.to/gambody">Boosty</a></footer></div></body></html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>te'm для Mac и Windows - все сообщения клиентов в одном окне</title>
+<meta name="description" content="te'm (Te'Message): приложение для Mac и Windows. Telegram, WhatsApp, Instagram, MAX и ВКонтакте на ваших номерах, команда отвечает из одного окна на tem.kg. Открытый код.">
+<meta property="og:title" content="te'm для Mac и Windows">
+<meta property="og:description" content="Все сообщения клиентов в одном окне. Открытый код, скачивание с GitHub.">
+<meta property="og:image" content="https://kolosovtem.github.io/messenger-bubble/social-preview.png">
+<link rel="icon" href="tem-icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#10182B;--ink2:#4B5468;--line:#E6E8EE;--sig:#3355FF;--sig2:#2443E0;--mint:#16C79A;--blue:#EEF2FF;--yellow:#FFF6DE;--green:#E3F7EF;--pink:#FDEDF2;--soft:#F6F7FA}
+html{scroll-behavior:smooth}
+body{font-family:Onest,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
+header.sc{border-color:var(--line)}
+.hd{display:flex;align-items:center;gap:28px;height:68px}
+.hd .logo svg{height:30px;width:auto;display:block}
+.hd nav{display:flex;gap:22px;font-size:15px;color:var(--ink2)}.hd nav a:hover{color:var(--ink)}
+.hd .sp{flex:1}
+.lang{display:flex;background:var(--soft);border-radius:999px;padding:3px}
+.lang button{border:0;background:none;font:inherit;font-size:13.5px;color:var(--ink2);padding:6px 12px;border-radius:999px;cursor:pointer}
+.lang button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(16,24,43,.12)}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:500;font-size:16px;border-radius:999px;padding:13px 24px;transition:background .15s,transform .15s,box-shadow .15s;cursor:pointer;border:0;font-family:inherit;white-space:nowrap}
+.btn svg{width:18px;height:18px}
+.pri{background:var(--sig);color:#fff}.pri:hover{background:var(--sig2);transform:translateY(-1px);box-shadow:0 8px 20px rgba(51,85,255,.28)}
+.out{background:#fff;color:var(--sig);box-shadow:inset 0 0 0 1.5px #CBD3FF}.out:hover{background:var(--blue)}
+.sm{padding:9px 16px;font-size:14.5px}
+.wp{display:inline-flex;align-items:center;gap:.16em;background:var(--blue);color:var(--sig);border-radius:999px;padding:0 .3em .04em;white-space:nowrap}
+.wp svg{width:.7em;height:.7em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.wp.g{background:var(--green);color:#0B7A5A}.wp.y{background:var(--yellow);color:#8A5A00}
+.hero{padding:72px 0 40px;text-align:center}
+.hero .mk{width:76px;height:76px;margin:0 auto 26px;border-radius:22px;box-shadow:0 14px 34px rgba(51,85,255,.3);animation:pop .7s cubic-bezier(.2,.9,.3,1.2) both}
+.hero .mk svg{width:76px;height:76px;display:block}
+h1{font-size:clamp(40px,6.4vw,78px);line-height:1.03;letter-spacing:-.03em;font-weight:700;max-width:980px;margin:0 auto}
+.hero p.l{font-size:clamp(17px,2vw,20px);color:var(--ink2);max-width:700px;margin:24px auto 0}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+.note{font-size:14px;color:#5F6678;margin-top:14px}
+.shotWrap{max-width:1040px;margin:56px auto 0;position:relative}
+.win{border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 40px 90px rgba(16,24,43,.16),0 0 0 1px rgba(16,24,43,.06);transform:perspective(1600px) rotateX(8deg) scale(.94);transform-origin:50% 0;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+.win.in{transform:none}
+.bar{height:40px;background:var(--soft);display:flex;align-items:center;gap:7px;padding:0 16px}.bar i{width:11px;height:11px;border-radius:50%;background:#D9DCE3}
+.bar b{margin-left:14px;font-weight:400;font-size:13.5px;color:#8A90A2;background:#fff;border-radius:8px;padding:4px 90px 4px 12px}
+.win img{display:block;width:100%;height:auto}
+.sec{padding:96px 0 0}
+h2{font-size:clamp(32px,4.4vw,52px);line-height:1.1;letter-spacing:-.025em;font-weight:700;text-align:center}
+.lead{text-align:center;color:var(--ink2);font-size:18.5px;max-width:720px;margin:16px auto 48px}
+.trusted{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;border-radius:24px;padding:22px 26px;background:var(--green);box-shadow:inset 0 0 0 1.5px #BFE8D8;margin:0 auto 22px}
+.trusted .ti{color:#0B7A5A;display:flex}.trusted .ti svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.trusted b{font-size:18px;display:block;margin-bottom:2px}.trusted p{color:var(--ink2);font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{border-radius:28px;padding:30px 28px 32px}
+.card .n{width:44px;height:44px;border-radius:50%;background:#fff;color:var(--sig);font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+.card h3{font-size:20px;line-height:1.25;margin-bottom:8px;font-weight:600}.card p{color:var(--ink2);font-size:15.5px}
+.b1{background:var(--blue)}.b2{background:var(--yellow)}.b3{background:var(--green)}.b4{background:var(--pink)}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.dlc{border-radius:30px;padding:40px;display:flex;flex-direction:column;gap:14px}
+.dlc .os{display:flex;align-items:center;gap:12px;font-size:30px;font-weight:600}.dlc .os svg{width:30px;height:30px}
+.dlc p{color:var(--ink2);font-size:15.5px}.dlc .btn{align-self:flex-start}
+.cmd{display:flex;flex-direction:column;gap:12px}
+.cmd code{display:block;background:#fff;border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink2);word-break:break-all;user-select:all}
+.small{font-size:13.5px!important}.small code{background:#fff;border-radius:6px;padding:2px 6px;font:12.5px ui-monospace,Menlo,monospace}
+.link{color:var(--sig);text-decoration:underline;text-underline-offset:3px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.sc{background:var(--soft);border-radius:26px;padding:28px 28px 30px}
+.sc .si{display:inline-flex;width:44px;height:44px;border-radius:14px;background:#fff;color:#0B7A5A;align-items:center;justify-content:center;margin-bottom:16px}
+.sc .si svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.sc h3{font-size:19px;font-weight:600;margin-bottom:6px}.sc p{color:var(--ink2);font-size:15.5px}
+.feat{display:grid;grid-template-columns:1.05fr 1fr;gap:44px;align-items:center}
+.feat img{width:100%;border-radius:22px;box-shadow:0 24px 60px rgba(16,24,43,.14)}
+.feat ul{list-style:none;display:grid;gap:14px}
+.feat li{display:flex;gap:12px;font-size:16.5px}.feat li::before{content:"";flex:none;width:22px;height:22px;margin-top:2px;border-radius:50%;background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B7A5A' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat}
+.free{display:grid;grid-template-columns:auto 1fr auto;gap:24px;align-items:center;background:var(--soft);border-radius:30px;padding:32px 36px}
+.free img{width:72px;height:72px;border-radius:18px}
+.free b{font-size:22px;display:block;margin-bottom:4px}.free p{color:var(--ink2)}
+.free .acts{display:flex;gap:10px;flex-wrap:wrap}
+.support{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;background:var(--blue);border-radius:30px;padding:32px 36px;margin-top:22px}
+.support .supI{width:58px;height:58px;border-radius:18px;background:#fff;color:var(--sig);display:flex;align-items:center;justify-content:center}
+.support .supI svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.support b{font-size:22px;display:block;margin-bottom:4px}.support p{color:var(--ink2)}
+.final{text-align:center;padding:110px 0 90px}
+.final h2{max-width:760px;margin:0 auto}
+footer{border-top:1px solid var(--line);padding:30px 0 40px;color:#5F6678;font-size:14px}
+footer .wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}footer svg{height:24px;width:auto}footer a:hover{color:var(--ink)}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}.rv.in{opacity:1;transform:none}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.rv,.win{opacity:1;transform:none;transition:none}.hero .mk{animation:none}}
+@media (max-width:960px){.cards{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr}.feat{grid-template-columns:1fr}.hd nav{display:none}}
+@media (max-width:680px){.cards,.grid3,.dl{grid-template-columns:1fr}.dlc{padding:28px}.trusted,.free,.support{grid-template-columns:1fr;padding:26px}.trusted .btn,.free .acts,.support .btn{justify-self:start}.hd{gap:12px}.hd .gh span{display:none}}
+</style>
+</head>
+<body>
+<header id="hd"><div class="wrap hd">
+ <a class="logo" href="https://tem.kg/" aria-label="te'm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64" role="img" aria-label="te'm"><path fill="#3355FF" d="M32 2c16.6 0 30 12.1 30 27s-13.4 27-30 27c-3.6 0-7-.6-10.2-1.6L8 62l3.4-12.4C5.6 44.6 2 37.2 2 29 2 14.1 15.4 2 32 2z"/><circle class="m m1" cx="20" cy="29" r="5" fill="#fff"/><circle class="m m2" cx="32" cy="29" r="5" fill="#16C79A"/><circle class="m m3" cx="44" cy="29" r="5" fill="#fff"/><path transform="translate(80.00 46) scale(0.02500 -0.02500)" fill="#10182B" d="M788 0Q676 -21 568.5 -18.5Q461 -16 376.5 19.5Q292 55 248 134Q208 208 206.0 284.5Q204 361 204 458V1380H476V474Q476 411 477.5 360.5Q479 310 498 280Q534 223 613.0 218.0Q692 213 788 226ZM20 870V1080H788V870Z"/><path transform="translate(102.20 46) scale(0.02500 -0.02500)" fill="#10182B" d="M642 -30Q476 -30 349.5 41.5Q223 113 151.5 238.5Q80 364 80 526Q80 703 150.0 834.0Q220 965 343.0 1037.5Q466 1110 626 1110Q796 1110 915.0 1030.0Q1034 950 1091.0 805.0Q1148 660 1131 464H862V564Q862 729 809.5 801.5Q757 874 638 874Q499 874 433.5 789.5Q368 705 368 540Q368 389 433.5 306.5Q499 224 626 224Q706 224 763.0 259.0Q820 294 850 360L1122 282Q1061 134 929.5 52.0Q798 -30 642 -30ZM284 464V666H1000V464Z"/><path transform="translate(132.60 46) scale(0.02500 -0.02500)" fill="#16C79A" d="M120 1080V1440H392V1080Z"/><path transform="translate(147.40 46) scale(0.02500 -0.02500)" fill="#10182B" d="M1440 0V638Q1440 745 1389.5 804.5Q1339 864 1250 864Q1193 864 1151.0 837.5Q1109 811 1085.5 763.5Q1062 716 1062 654L948 730Q948 841 1000.5 926.0Q1053 1011 1141.5 1058.5Q1230 1106 1338 1106Q1523 1106 1617.5 996.5Q1712 887 1712 710V0ZM138 0V1080H378V722H412V0ZM790 0V638Q790 745 739.5 804.5Q689 864 600 864Q515 864 463.5 805.5Q412 747 412 654L298 734Q298 840 351.0 924.0Q404 1008 493.5 1057.0Q583 1106 694 1106Q821 1106 902.5 1052.0Q984 998 1023.0 908.0Q1062 818 1062 710V0Z"/><circle class="d d1" cx="199.60" cy="41.60" r="4.40" fill="#3355FF"/><circle class="d d2" cx="211.35" cy="41.60" r="4.40" fill="#16C79A"/><circle class="d d3" cx="223.10" cy="41.60" r="4.40" fill="#3355FF"/></svg></a>
+ <nav><a href="#how" data-en="How it works">Как подключить</a><a href="#download" data-en="Download">Скачать</a><a href="#security" data-en="Security">Безопасность</a><a href="#support" data-en="Support">Поддержка</a></nav>
+ <span class="sp"></span>
+ <div class="lang"><button data-l="ru" class="on">Рус</button><button data-l="en">Eng</button></div>
+ <a class="btn out sm gh" href="https://github.com/kolosovtem/messenger-bubble"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.6.4-1.1.7-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg><span>GitHub</span></a>
+</div></header>
+
+<main>
+<section class="hero"><div class="wrap">
+ <div class="mk"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="230" fill="#3355FF"/><g transform="translate(192 200) scale(10)"><path fill="#fff" d="M32 2c16.6 0 30 12.1 30 27s-13.4 27-30 27c-3.6 0-7-.6-10.2-1.6L8 62l3.4-12.4C5.6 44.6 2 37.2 2 29 2 14.1 15.4 2 32 2z"/><circle class="m m1" cx="20" cy="29" r="5" fill="#3355FF"/><circle class="m m2" cx="32" cy="29" r="5" fill="#16C79A"/><circle class="m m3" cx="44" cy="29" r="5" fill="#3355FF"/></g></svg></div>
+ <h1 data-en='Every customer message <span class="wp">in one window</span>'>Все сообщения клиентов <span class="wp">в одном окне</span></h1>
+ <p class="l" data-en="te'm for Mac and Windows connects your company messengers to the team inbox on tem.kg. Telegram, WhatsApp, Instagram, MAX and VK on your regular numbers.">te'm для Mac и Windows соединяет мессенджеры компании с общим окном команды на tem.kg. Telegram, WhatsApp, Instagram, MAX и ВКонтакте на ваших обычных номерах.</p>
+ <div class="cta"><a class="btn pri" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span data-en="Download free">Скачать бесплатно</span></a><a class="btn out" href="https://tem.kg/" data-en="Open tem.kg">Открыть tem.kg</a></div>
+ <p class="note" data-en="Open source · macOS 13+ · Windows 10 and 11">Открытый код · macOS 13+ · Windows 10 и 11</p>
+ <div class="shotWrap"><div class="win" id="win"><div class="bar"><i></i><i></i><i></i><b>tem.kg</b></div><img src="screen-tem.jpg" alt="te'm" width="1600" height="1000"></div></div>
+</div></section>
+
+<section class="sec" id="how"><div class="wrap">
+ <h2 class="rv" data-en='Connect <span class="wp y">in 5 minutes</span>'>Подключение <span class="wp y">за 5 минут</span></h2>
+ <p class="lead rv" data-en="The app runs on a computer that is always on. Customer messages arrive in the shared team window on tem.kg.">Приложение работает на компьютере, который всегда включён. Сообщения клиентов попадают в общее окно команды на tem.kg.</p>
+ <div class="cards">
+  <div class="card b1 rv"><div class="n">1</div><h3 data-en="Sign up on tem.kg">Зарегистрируйтесь на tem.kg</h3><p data-en="14 days free with every feature. No card needed.">14 дней бесплатно со всеми функциями. Карта не нужна.</p></div>
+  <div class="card b2 rv"><div class="n">2</div><h3 data-en="Install te'm">Поставьте te'm</h3><p data-en="On Mac with one Terminal command, on Windows a single file from GitHub.">На Mac одной командой в Терминале, на Windows один файл с GitHub.</p></div>
+  <div class="card b3 rv"><div class="n">3</div><h3 data-en="Log in to messengers">Войдите в мессенджеры</h3><p data-en="Telegram and WhatsApp by QR code from your phone, Instagram with your login. Once.">Telegram и WhatsApp по QR-коду с телефона, Instagram по логину. Один раз.</p></div>
+  <div class="card b4 rv"><div class="n">4</div><h3 data-en="Paste the key">Вставьте ключ</h3><p data-en="Right-click the round button → «Connect to TEM…», paste the key from tem.kg settings.">Правый клик по круглой кнопке → «Подключить к TEM…», ключ из настроек tem.kg.</p></div>
+ </div>
+</div></section>
+
+<section class="sec" id="download"><div class="wrap">
+ <h2 class="rv" data-en='Download <span class="wp">te&#39;m</span> free'>Скачайте <span class="wp">te'm</span> бесплатно</h2>
+ <p class="lead rv" data-en="Install the app on a computer that is always on, log in to your messengers and paste the key from tem.kg.">Поставьте приложение на компьютер, который всегда включён, войдите в мессенджеры и вставьте ключ из tem.kg.</p>
+ <div class="trusted rv"><span class="ti"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><div><b data-en="Download only from the verified source">Скачивайте только с проверенного источника</b><p data-en="Official te'm versions are only here, on GitHub kolosovtem/messenger-bubble, and on tem.kg. Don't install te'm from chats, file sharing services or other websites.">Официальные версии te'm есть только здесь, на GitHub kolosovtem/messenger-bubble, и на tem.kg. Не устанавливайте te'm из чатов, файлообменников и чужих сайтов.</p></div><a class="btn out sm" href="https://github.com/kolosovtem/messenger-bubble/releases" data-en="All versions">Все версии</a></div>
+ <div class="dl">
+  <div class="dlc b1 rv"><div class="os"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.8zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>Mac</div>
+   <p data-en="macOS 13 or later, Apple Silicon and Intel. Open Terminal, paste the command and press Enter. The app builds from this code and starts by itself.">macOS 13 и новее, Apple Silicon и Intel. Откройте Терминал, вставьте команду и нажмите Enter. Приложение соберётся из этого кода и запустится само.</p>
+   <div class="cmd"><code id="macCmd">curl -fsSL https://raw.githubusercontent.com/kolosovtem/messenger-bubble/main/install.sh | EDITION=tem bash</code><button class="btn pri" type="button" data-copy="macCmd" data-en="Copy command">Скопировать команду</button></div>
+   <p class="small" data-en="If Terminal asks for Apple tools, first run <code>xcode-select --install</code>.">Если Терминал попросит инструменты Apple, сначала выполните <code>xcode-select --install</code>.</p>
+  </div>
+  <div class="dlc b2 rv"><div class="os"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4.5l8-1.1v7.8H2zM11 3.3L22 1.8v9.4H11zM2 12.2h8V20l-8-1.1zM11 12.2h11v9.9l-11-1.5z"/></svg>Windows</div>
+   <p data-en="Windows 10 and 11, no installation needed. If Windows shows a warning, click «More info» and «Run anyway».">Windows 10 и 11, установка не нужна. Если Windows покажет предупреждение, нажмите «Подробнее» и «Выполнить в любом случае».</p>
+   <a class="btn pri" href="https://github.com/kolosovtem/messenger-bubble/releases/latest/download/TEM-Windows.exe" data-en="Download TEM-Windows.exe">Скачать TEM-Windows.exe</a>
+  </div>
+ </div>
+</div></section>
+
+<section class="sec" id="security"><div class="wrap">
+ <h2 class="rv" data-en='Why te&#39;m is <span class="wp g"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>safe</span>'>Почему te'm <span class="wp g"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>безопасен</span></h2>
+ <p class="lead rv" data-en="Your numbers, accounts and chats stay under your control. We never ask for messenger passwords.">Номера, аккаунты и переписка остаются под вашим контролем. Мы не просим пароли от мессенджеров.</p>
+ <div class="grid3">
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><h3 data-en="Messengers run on your computer">Мессенджеры на вашем компьютере</h3><p data-en="Official web versions, like in a browser. Sessions are stored only on your machine.">Официальные веб-версии, как в браузере. Сессии хранятся только у вас.</p></div>
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><h3 data-en="We don't know your passwords">Мы не знаем ваших паролей</h3><p data-en="Messenger passwords and codes are typed only on the messengers' own pages.">Пароли и коды вводятся только на страницах самих мессенджеров.</p></div>
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M9.5 12l1.8 1.8 3.4-3.6M10.5 18.5h3"/></svg></span><h3 data-en="Two-step login">Двухэтапный вход</h3><p data-en="Every login to tem.kg needs a 6-digit code sent to the employee's email.">При каждом входе на tem.kg нужен код из 6 цифр с почты сотрудника.</p></div>
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/><path d="M8 3v18"/></svg></span><h3 data-en="Each company's data is separate">Данные каждой компании отдельно</h3><p data-en="The app connects with a secret key you can replace in one click.">Приложение подключается по секретному ключу, его можно сменить в один клик.</p></div>
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 11-3.3M16 14l2 2 4-4"/></svg></span><h3 data-en="Role-based access">Доступ по ролям</h3><p data-en="An operator sees shared and own chats, a viewer can only read.">Оператор видит общие и свои диалоги, наблюдатель только читает.</p></div>
+  <div class="sc rv"><span class="si"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span><h3 data-en="Open source">Открытый код</h3><p data-en="All the app code is on GitHub. Builds are made by GitHub Actions right from it.">Весь код приложения на GitHub. Сборки делает GitHub Actions прямо из него.</p></div>
+ </div>
+</div></section>
+
+<section class="sec"><div class="wrap">
+ <h2 class="rv" data-en='The app <span class="wp">itself</span>'>Само <span class="wp">приложение</span></h2>
+ <p class="lead rv" data-en="A round button over all windows with your messengers inside. Click it, reply, click away and it hides.">Круглая кнопка поверх всех окон, внутри мессенджеры. Нажал, ответил, кликнул мимо, и всё спряталось.</p>
+ <div class="feat">
+  <img class="rv" src="app-shot.png" alt="te'm на рабочем столе">
+  <ul class="rv">
+   <li data-en="Unread counter on the button and on every tab">Счётчик непрочитанных на кнопке и на каждой вкладке</li>
+   <li data-en="New message: the messenger icon pops out of the button, a click opens that chat">Новое сообщение: из кнопки выскакивает иконка мессенджера, клик открывает этот чат</li>
+   <li data-en="Drop a file or picture into the chat window and it goes into the message">Файл или картинку можно бросить в окно чата, и он встанет в сообщение</li>
+   <li data-en="Several accounts of one messenger, for example two WhatsApp numbers">Несколько аккаунтов одного мессенджера, например два WhatsApp</li>
+   <li data-en="Telegram, WhatsApp, Instagram, MAX, VK, Messenger, LinkedIn, Discord, Slack, Gmail and any site">Telegram, WhatsApp, Instagram, MAX, ВКонтакте, Messenger, LinkedIn, Discord, Slack, Gmail и любой сайт</li>
+   <li data-en="Hotkey ⌃⌥M on Mac and Ctrl+Alt+M on Windows">Горячая клавиша ⌃⌥M на Mac и Ctrl+Alt+M на Windows</li>
+  </ul>
+ </div>
+ <div class="free rv" style="margin-top:56px"><img src="icon.png" alt=""><div><b data-en="Free version for yourself">Бесплатная версия для себя</b><p data-en="Need only messengers in a button, without the team window? Install «Messenger Bubble». It works without tem.kg.">Нужны только мессенджеры в кнопке, без общего окна команды? Ставьте «Мессенджеры в кнопке», они работают без tem.kg.</p></div>
+  <div class="acts"><button class="btn out sm" type="button" data-copy="freeCmd" data-en="Copy Mac command">Команда для Mac</button><a class="btn out sm" href="https://github.com/kolosovtem/messenger-bubble/releases/latest/download/MessengerBubble-Windows.exe" data-en="For Windows">Для Windows</a></div>
+  <code id="freeCmd" hidden>curl -fsSL https://raw.githubusercontent.com/kolosovtem/messenger-bubble/main/install.sh | bash</code>
+ </div>
+</div></section>
+
+<section class="sec" id="support"><div class="wrap">
+ <div class="support rv"><span class="supI"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="2.5" y="13" width="4" height="6" rx="1.5"/><rect x="17.5" y="13" width="4" height="6" rx="1.5"/><path d="M19.5 19c0 1.5-1.5 2.5-4 2.5h-2"/></svg></span><div><b data-en="24/7 support">Круглосуточная поддержка 24/7</b><p data-en="Message the te'm support bot on Telegram any time, day or night.">Напишите в Telegram-бот поддержки te'm в любое время, днём и ночью.</p></div><a class="btn pri" href="https://t.me/temessage_help_bot">@temessage_help_bot</a></div>
+</div></section>
+
+<section class="final"><div class="wrap rv">
+ <h2 data-en="A customer is already typing. Reply first.">Клиент уже печатает. Ответьте первыми.</h2>
+ <div class="cta"><a class="btn pri" href="https://tem.kg/" data-en="Try 14 days free">Попробовать 14 дней бесплатно</a><a class="btn out" href="https://github.com/kolosovtem/messenger-bubble">GitHub</a></div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><a href="https://tem.kg/"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64" role="img" aria-label="te'm"><path fill="#3355FF" d="M32 2c16.6 0 30 12.1 30 27s-13.4 27-30 27c-3.6 0-7-.6-10.2-1.6L8 62l3.4-12.4C5.6 44.6 2 37.2 2 29 2 14.1 15.4 2 32 2z"/><circle class="m m1" cx="20" cy="29" r="5" fill="#fff"/><circle class="m m2" cx="32" cy="29" r="5" fill="#16C79A"/><circle class="m m3" cx="44" cy="29" r="5" fill="#fff"/><path transform="translate(80.00 46) scale(0.02500 -0.02500)" fill="#10182B" d="M788 0Q676 -21 568.5 -18.5Q461 -16 376.5 19.5Q292 55 248 134Q208 208 206.0 284.5Q204 361 204 458V1380H476V474Q476 411 477.5 360.5Q479 310 498 280Q534 223 613.0 218.0Q692 213 788 226ZM20 870V1080H788V870Z"/><path transform="translate(102.20 46) scale(0.02500 -0.02500)" fill="#10182B" d="M642 -30Q476 -30 349.5 41.5Q223 113 151.5 238.5Q80 364 80 526Q80 703 150.0 834.0Q220 965 343.0 1037.5Q466 1110 626 1110Q796 1110 915.0 1030.0Q1034 950 1091.0 805.0Q1148 660 1131 464H862V564Q862 729 809.5 801.5Q757 874 638 874Q499 874 433.5 789.5Q368 705 368 540Q368 389 433.5 306.5Q499 224 626 224Q706 224 763.0 259.0Q820 294 850 360L1122 282Q1061 134 929.5 52.0Q798 -30 642 -30ZM284 464V666H1000V464Z"/><path transform="translate(132.60 46) scale(0.02500 -0.02500)" fill="#16C79A" d="M120 1080V1440H392V1080Z"/><path transform="translate(147.40 46) scale(0.02500 -0.02500)" fill="#10182B" d="M1440 0V638Q1440 745 1389.5 804.5Q1339 864 1250 864Q1193 864 1151.0 837.5Q1109 811 1085.5 763.5Q1062 716 1062 654L948 730Q948 841 1000.5 926.0Q1053 1011 1141.5 1058.5Q1230 1106 1338 1106Q1523 1106 1617.5 996.5Q1712 887 1712 710V0ZM138 0V1080H378V722H412V0ZM790 0V638Q790 745 739.5 804.5Q689 864 600 864Q515 864 463.5 805.5Q412 747 412 654L298 734Q298 840 351.0 924.0Q404 1008 493.5 1057.0Q583 1106 694 1106Q821 1106 902.5 1052.0Q984 998 1023.0 908.0Q1062 818 1062 710V0Z"/><circle class="d d1" cx="199.60" cy="41.60" r="4.40" fill="#3355FF"/><circle class="d d2" cx="211.35" cy="41.60" r="4.40" fill="#16C79A"/><circle class="d d3" cx="223.10" cy="41.60" r="4.40" fill="#3355FF"/></svg></a><span data-en="© 2026 te'm · Te'Message · Open source, MIT">© 2026 te'm · Te'Message · Открытый код, MIT</span><span class="sp" style="flex:1"></span><a href="https://tem.kg/">tem.kg</a><a href="https://produmano.kg/">produmano.kg</a><a href="https://dobroe.agency/" data-en="Dobroe Agency">Агентство Добрых Дел</a></div></footer>
+
+<script>
+(function(){
+  var hd=document.getElementById('hd');
+  addEventListener('scroll',function(){hd.classList.toggle('sc',scrollY>8)},{passive:true});
+  var io='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12}):null;
+  document.querySelectorAll('.rv,#win').forEach(function(el){io?io.observe(el):el.classList.add('in')});
+  var T={ru:{copy:'Скопировано'},en:{copy:'Copied'}},L='ru';
+  document.querySelectorAll('[data-en]').forEach(function(el){el.dataset.ru=el.innerHTML});
+  function setLang(l){L=l;document.documentElement.lang=l;
+    document.querySelectorAll('[data-en]').forEach(function(el){el.innerHTML=l==='en'?el.dataset.en:el.dataset.ru});
+    document.querySelectorAll('.lang button').forEach(function(b){b.classList.toggle('on',b.dataset.l===l)});
+    document.title=l==='en'?"te'm for Mac and Windows - every customer message in one window":"te'm для Mac и Windows - все сообщения клиентов в одном окне";
+    try{localStorage.setItem('temLang',l)}catch(e){}}
+  document.querySelectorAll('.lang button').forEach(function(b){b.onclick=function(){setLang(b.dataset.l)}});
+  var saved='';try{saved=localStorage.getItem('temLang')||''}catch(e){}
+  if(saved==='en'||/[?&]lang=en/.test(location.search))setLang('en');
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById(b.dataset.copy).textContent,l=b.innerHTML;
+    function ok(){b.textContent=T[L].copy;setTimeout(function(){b.innerHTML=l},1800)}
+    if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok,function(){});})});
+})();
+</script>
+</body>
+</html>
