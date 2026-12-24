@@ -602,37 +602,22 @@ final class WeakHandler: NSObject, WKScriptMessageHandler {
 
 // MARK: - Страница, которая принимает файлы, перетащенные из Finder
 
-// Файл, брошенный в окно, вставляется в чат настоящей вставкой (как ⌘V), а не через перетаскивание WebKit:
-// так его принимают и WhatsApp, и Telegram, и остальные
+// Файл, брошенный в окно, отдаём самой странице мессенджера обычным перетаскиванием WebKit,
+// как в Safari: WhatsApp и Telegram сами показывают окно отправки. Окно при этом делаем активным,
+// иначе страница может не принять файл, пока приложение в фоне.
 final class DropWebView: WKWebView {
     var onFilesDropped: (([URL]) -> Void)?
-
-    private func fileURLs(_ s: NSDraggingInfo) -> [URL] {
-        s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-    }
+    var onDropStart: (() -> Void)?
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        fileURLs(sender).isEmpty ? super.draggingEntered(sender) : .copy
+        onDropStart?()
+        let op = super.draggingEntered(sender)
+        return op.isEmpty ? .copy : op
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        fileURLs(sender).isEmpty ? super.draggingUpdated(sender) : .copy
-    }
-
-    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        fileURLs(sender).isEmpty ? super.prepareForDragOperation(sender) : true
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urls = fileURLs(sender)
-        if urls.isEmpty { return super.performDragOperation(sender) }
-        onFilesDropped?(urls)
-        return true
-    }
-
-    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
-        if let s = sender, !fileURLs(s).isEmpty { return }
-        super.concludeDragOperation(sender)
+        let op = super.draggingUpdated(sender)
+        return op.isEmpty ? .copy : op
     }
 }
 
@@ -1771,6 +1756,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         t.webView.onFilesDropped = { [weak self, weak t] urls in
             guard let self = self, let t = t else { return }
             self.pasteFiles(t, urls)
+        }
+        t.webView.onDropStart = { [weak self] in
+            guard let self = self, !self.panel.isKeyWindow else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.panel.makeKeyAndOrderFront(nil)
         }
         t.onURLChange = { [weak self] in self?.saveServicesSoon() }
         t.onNotify = { [weak self] tab, title, body in self?.handleWebNotification(tab: tab, title: title, body: body) }
