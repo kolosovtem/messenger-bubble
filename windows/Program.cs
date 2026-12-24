@@ -30,9 +30,217 @@ namespace MessengerBubble
         public const string Short = "TEM";
         public const string Full = "Te'Message";
 #else
-        public const string Short = "Мессенджеры";
-        public const string Full = "Мессенджеры в кнопке";
+        public static readonly string Short = Tr.L("Мессенджеры");
+        public static readonly string Full = Tr.L("Мессенджеры в кнопке");
 #endif
+    }
+
+
+    // ---------- Языки: русский, английский, кыргызский ----------
+    static class Tr
+    {
+        static readonly Dictionary<string, string[]> D = new()
+        {
+            { "Мессенджеры", new[] { "Messengers", "Мессенжерлер" } },
+            { "Мессенджеры в кнопке", new[] { "Messenger Bubble", "Мессенжерлер баскычта" } },
+            { "Адрес, например https://tem.kg/", new[] { "Address, for example https://tem.kg/", "Дарек, мисалы https://tem.kg/" } },
+            { "Адрес, например web.example.com", new[] { "Address, for example web.example.com", "Дарек, мисалы web.example.com" } },
+            { "Адрес, например web.max.ru", new[] { "Address, for example web.max.ru", "Дарек, мисалы web.max.ru" } },
+            { "Анимация «джинн» при открытии", new[] { "“Genie” opening animation", "Ачылгандагы «жин» анимациясы" } },
+            { "Большая", new[] { "Large", "Чоң" } },
+            { "Средняя", new[] { "Medium", "Орточо" } },
+            { "Маленькая", new[] { "Small", "Кичине" } },
+            { "Быстро: Ctrl + колёсико мыши или Ctrl+ и Ctrl-", new[] { "Quick: Ctrl + mouse wheel or Ctrl+ and Ctrl-", "Тез: Ctrl + чычкандын дөңгөлөгү же Ctrl+ жана Ctrl-" } },
+            { "Быстро: ⌘+ и ⌘-", new[] { "Quick: ⌘+ and ⌘-", "Тез: ⌘+ жана ⌘-" } },
+            { "В угол экрана", new[] { "Into the screen corner", "Экрандын бурчуна" } },
+            { "За край экрана", new[] { "Behind the screen edge", "Экрандын четинин артына" } },
+            { "Не прятать", new[] { "Don't hide", "Жашырбоо" } },
+            { "Вернуть как было", new[] { "Reset to default", "Мурдагыдай кылуу" } },
+            { "Вид кнопки", new[] { "Button look", "Баскычтын көрүнүшү" } },
+            { "Вкладка ещё не загрузилась", new[] { "The tab has not loaded yet", "Өтмөк азырынча жүктөлө элек" } },
+            { "Вкладка мессенджера не найдена", new[] { "Messenger tab not found", "Мессенжердин өтмөгү табылган жок" } },
+            { "Выйти из аккаунта…", new[] { "Log out…", "Аккаунттан чыгуу…" } },
+            { "Выйти из программы", new[] { "Quit", "Программадан чыгуу" } },
+            { "Выйти", new[] { "Log out", "Чыгуу" } },
+            { "Глобус", new[] { "Globe", "Глобус" } },
+            { "Голубая (Telegram)", new[] { "Sky blue (Telegram)", "Көгүлтүр (Telegram)" } },
+            { "Голубой", new[] { "Sky blue", "Көгүлтүр" } },
+            { "Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?", new[] { "The app needs the Microsoft Edge WebView2 component. It is free and is usually already installed on Windows 10 and 11.\n\nOpen the download page?", "Иштөө үчүн Microsoft Edge WebView2 компоненти керек. Ал акысыз жана адатта Windows 10 жана 11де мурунтан эле бар.\n\nЖүктөө баракчасын ачасызбы?" } },
+            { "Добавить мессенджер", new[] { "Add messenger", "Мессенжер кошуу" } },
+            { "Добавить", new[] { "Add", "Кошуу" } },
+            { "Дом", new[] { "Home", "Үй" } },
+            { "Работа", new[] { "Work", "Жумуш" } },
+            { "Личное", new[] { "Personal", "Жеке" } },
+            { "Клиенты", new[] { "Customers", "Кардарлар" } },
+            { "Магазин", new[] { "Shop", "Дүкөн" } },
+            { "Звезда", new[] { "Star", "Жылдыз" } },
+            { "Сердце", new[] { "Heart", "Жүрөк" } },
+            { "Самолёт", new[] { "Plane", "Учак" } },
+            { "Самолётик", new[] { "Paper plane", "Кагаз учак" } },
+            { "Чат", new[] { "Chat", "Чат" } },
+            { "Телефон", new[] { "Phone", "Телефон" } },
+            { "Камера", new[] { "Camera", "Камера" } },
+            { "Молния", new[] { "Lightning", "Чагылган" } },
+            { "Почта", new[] { "Mail", "Почта" } },
+            { "Облачка", new[] { "Bubbles", "Булутчалар" } },
+            { "Облачко", new[] { "Bubble", "Булутча" } },
+            { "Облачко с точками", new[] { "Bubble with dots", "Чекиттүү булутча" } },
+            { "Два облачка", new[] { "Two bubbles", "Эки булутча" } },
+            { "Сообщение", new[] { "Message", "Билдирүү" } },
+            { "Конверт", new[] { "Envelope", "Конверт" } },
+            { "Колокольчик", new[] { "Bell", "Коңгуроо" } },
+            { "Люди", new[] { "People", "Адамдар" } },
+            { "Человечки", new[] { "People", "Адамдар" } },
+            { "Сетка", new[] { "Grid", "Тор" } },
+            { "Деньги", new[] { "Money", "Акча" } },
+            { "Офис", new[] { "Office", "Кеңсе" } },
+            { "Семья", new[] { "Family", "Үй-бүлө" } },
+            { "Знак te'm", new[] { "te'm mark", "te'm белгиси" } },
+            { "Значок", new[] { "Icon", "Белги" } },
+            { "Иконка", new[] { "Icon", "Сүрөтчө" } },
+            { "Цвет", new[] { "Color", "Түс" } },
+            { "Жёлтый", new[] { "Yellow", "Сары" } },
+            { "Зелёный", new[] { "Green", "Жашыл" } },
+            { "Красный", new[] { "Red", "Кызыл" } },
+            { "Оранжевый", new[] { "Orange", "Кызгылт сары" } },
+            { "Синий", new[] { "Blue", "Көк" } },
+            { "Фиолетовый", new[] { "Purple", "Кызгылт көк" } },
+            { "Розовый", new[] { "Pink", "Кызгылт" } },
+            { "Серый", new[] { "Grey", "Боз" } },
+            { "Чёрный", new[] { "Black", "Кара" } },
+            { "Закат", new[] { "Sunset", "Күн батыш" } },
+            { "Зелёная (WhatsApp)", new[] { "Green (WhatsApp)", "Жашыл (WhatsApp)" } },
+            { "Розовая (Instagram)", new[] { "Pink (Instagram)", "Кызгылт (Instagram)" } },
+            { "Красная", new[] { "Red", "Кызыл" } },
+            { "Мятная", new[] { "Mint", "Жалбыз" } },
+            { "Тёмная", new[] { "Dark", "Караңгы" } },
+            { "Светлая", new[] { "Light", "Ачык" } },
+            { "Фиолетово-голубая", new[] { "Purple-blue", "Кызгылт көк-көгүлтүр" } },
+            { "Закрепить окно: не прятать при клике мимо", new[] { "Pin window: don't hide when clicking outside", "Терезени бекитүү: сыртты чыкылдатканда жашырбоо" } },
+            { "Запускать при входе в Windows", new[] { "Launch at Windows sign-in", "Windows'ка киргенде иштетүү" } },
+            { "Запускать при входе в систему", new[] { "Launch at login", "Системага киргенде иштетүү" } },
+            { "Картинка для плавающей кнопки", new[] { "Picture for the floating button", "Калкыма баскыч үчүн сүрөт" } },
+            { "Выберите картинку для плавающей кнопки", new[] { "Choose a picture for the floating button", "Калкыма баскыч үчүн сүрөт тандаңыз" } },
+            { "Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Все файлы|*.*", new[] { "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|All files|*.*", "Сүрөттөр|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Бардык файлдар|*.*" } },
+            { "Ключ подключения", new[] { "Connection key", "Туташтыруу ачкычы" } },
+            { "Кнопка спрятана", new[] { "Button hidden", "Баскыч жашырылды" } },
+            { "Крупный", new[] { "Large", "Чоң" } },
+            { "Мелкий", new[] { "Small", "Майда" } },
+            { "Обычный", new[] { "Normal", "Кадимки" } },
+            { "Средний", new[] { "Medium", "Орточо" } },
+            { "Очень крупный", new[] { "Extra large", "Абдан чоң" } },
+            { "Очень мелкий", new[] { "Extra small", "Абдан майда" } },
+            { "Огромный", new[] { "Huge", "Эң чоң" } },
+            { "Крупнее текст", new[] { "Larger text", "Текстти чоңойтуу" } },
+            { "Мельче текст", new[] { "Smaller text", "Текстти кичирейтүү" } },
+            { "Обычный текст", new[] { "Normal text", "Кадимки текст" } },
+            { "Меню и настройки", new[] { "Menu and settings", "Меню жана жөндөөлөр" } },
+            { "Мессенджер не ответил", new[] { "The messenger did not respond", "Мессенжер жооп берген жок" } },
+            { "Нажмите + и добавьте мессенджер", new[] { "Click + and add a messenger", "+ басып, мессенжер кошуңуз" } },
+            { "Название вкладки", new[] { "Tab name", "Өтмөктүн аталышы" } },
+            { "Название", new[] { "Name", "Аталышы" } },
+            { "Название, например Viber", new[] { "Name, for example Viber", "Аталышы, мисалы Viber" } },
+            { "Название, например MAX", new[] { "Name, for example MAX", "Аталышы, мисалы MAX" } },
+            { "Не получилось подключиться", new[] { "Could not connect", "Туташуу мүмкүн болгон жок" } },
+            { "Не получилось изменить автозапуск", new[] { "Could not change launch at login", "Автоиштетүүнү өзгөртүү мүмкүн болгон жок" } },
+            { "Неверный адрес сервера", new[] { "Wrong server address", "Сервердин дареги туура эмес" } },
+            { "Новое сообщение", new[] { "New message", "Жаңы билдирүү" } },
+            { "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым.", new[] { "New messages from your messengers will appear in te'm on tem.kg. Keep the app running.", "Мессенжерлерден жаңы билдирүүлөр tem.kg сайтындагы te'm'де пайда болот. Тиркемени күйүк калтырыңыз." } },
+            { "Обновить страницу (Ctrl+R)", new[] { "Reload page (Ctrl+R)", "Баракты жаңылоо (Ctrl+R)" } },
+            { "Обновить страницу (⌘R)", new[] { "Reload page (⌘R)", "Баракты жаңылоо (⌘R)" } },
+            { "Обновить", new[] { "Reload", "Жаңылоо" } },
+            { "Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт", new[] { "You can add the same messenger several times: each tab has its own account", "Бир мессенжерди бир нече жолу кошсо болот: ар бир өтмөктүн өз аккаунту бар" } },
+            { "Оригинальная с цветной меткой", new[] { "Original with a color mark", "Түстүү белгиси бар оригинал" } },
+            { "Оригинальная", new[] { "Original", "Оригинал" } },
+            { "Отключить", new[] { "Disconnect", "Ажыратуу" } },
+            { "Подключить", new[] { "Connect", "Туташтыруу" } },
+            { "Отмена", new[] { "Cancel", "Жокко чыгаруу" } },
+            { "Отменить", new[] { "Undo", "Артка кайтаруу" } },
+            { "Открывайте мессенджеры сочетанием Ctrl + Alt + M или значком в трее.", new[] { "Open your messengers with Ctrl + Alt + M or the tray icon.", "Мессенжерлерди Ctrl + Alt + M же трейдеги белги менен ачыңыз." } },
+            { "Открывайте мессенджеры сочетанием ⌃⌥M (Control + Option + M). Вернуть кнопку можно в меню «…» в окне.", new[] { "Open your messengers with ⌃⌥M (Control + Option + M). You can bring the button back from the “…” menu in the window.", "Мессенжерлерди ⌃⌥M (Control + Option + M) менен ачыңыз. Баскычты терезедеги «…» менюсунан кайтарсаңыз болот." } },
+            { "Открыть главную страницу", new[] { "Open home page", "Башкы баракты ачуу" } },
+            { "Открыть окно    Ctrl+Alt+M", new[] { "Open window    Ctrl+Alt+M", "Терезени ачуу    Ctrl+Alt+M" } },
+            { "Спрятать окно    Ctrl+Alt+M", new[] { "Hide window    Ctrl+Alt+M", "Терезени жашыруу    Ctrl+Alt+M" } },
+            { "Открыть окно  ⌃⌥M", new[] { "Open window  ⌃⌥M", "Терезени ачуу  ⌃⌥M" } },
+            { "Спрятать окно  ⌃⌥M", new[] { "Hide window  ⌃⌥M", "Терезени жашыруу  ⌃⌥M" } },
+            { "Спрятать окно", new[] { "Hide window", "Терезени жашыруу" } },
+            { "Ошибка страницы: ", new[] { "Page error: ", "Барактын катасы: " } },
+            { "Переименовать…", new[] { "Rename…", "Атын өзгөртүү…" } },
+            { "Поддержать на Boosty", new[] { "Support on Boosty", "Boosty'де колдоо" } },
+            { "Подключено к TEM", new[] { "Connected to TEM", "TEM'ге туташты" } },
+            { "Подключить к TEM…", new[] { "Connect to TEM…", "TEM'ге туташтыруу…" } },
+            { "Показывать плавающую кнопку", new[] { "Show floating button", "Калкыма баскычты көрсөтүү" } },
+            { "Показывать, кому пришло сообщение", new[] { "Show who got a message", "Кимге билдирүү келгенин көрсөтүү" } },
+            { "Проверить обновления на GitHub", new[] { "Check for updates on GitHub", "GitHub'да жаңыртууларды текшерүү" } },
+            { "Прятать кнопку", new[] { "Hide button", "Баскычты жашыруу" } },
+            { "Размер кнопки", new[] { "Button size", "Баскычтын өлчөмү" } },
+            { "Размер текста в мессенджерах", new[] { "Text size in messengers", "Мессенжерлердеги тексттин өлчөмү" } },
+            { "Разработано produmano.kg", new[] { "Made by produmano.kg", "produmano.kg иштеп чыккан" } },
+            { "Реклама: Агентство Добрых Дел - dobroe.agency", new[] { "Ad: Dobroe Agency - dobroe.agency", "Жарнама: Dobroe Agency - dobroe.agency" } },
+            { "Свой сайт", new[] { "Custom site", "Өз сайтыңыз" } },
+            { "Свой сайт…", new[] { "Custom site…", "Өз сайтыңыз…" } },
+            { "Своя картинка…", new[] { "Custom picture…", "Өз сүрөтүңүз…" } },
+            { "Сдвинуть влево", new[] { "Move left", "Солго жылдыруу" } },
+            { "Сдвинуть вправо", new[] { "Move right", "Оңго жылдыруу" } },
+            { "Сказать спасибо в Telegram", new[] { "Say thanks on Telegram", "Telegram'да рахмат айтуу" } },
+            { "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\nСейчас: ", new[] { "Messages from your messengers will go to the shared te'm window, and replies from there will be sent through this app. The address and key are on tem.kg: Settings → Connect messengers.\nNow: ", "Мессенжерлерден билдирүүлөр te'm жалпы терезесине түшөт, ал жерден жооптор ушул тиркеме аркылуу кетет. Дарек жана ачкыч tem.kg сайтында: Жөндөөлөр → Мессенжерлерди туташтыруу.\nАзыр: " } },
+            { "Уведомления", new[] { "Notifications", "Билдирмелер" } },
+            { "Удалить вкладку…", new[] { "Delete tab…", "Өтмөктү өчүрүү…" } },
+            { "Удалить", new[] { "Delete", "Өчүрүү" } },
+            { "Цвет буквы или значка", new[] { "Letter or icon color", "Тамганын же белгинин түсү" } },
+            { "на связи", new[] { "online", "байланышта" } },
+            { "не подключено", new[] { "not connected", "туташкан эмес" } },
+            { "ошибка: ", new[] { "error: ", "ката: " } },
+            { "ошибка: сервер ответил непонятно (код ", new[] { "error: unexpected server response (code ", "ката: сервер түшүнүксүз жооп берди (код " } },
+            { "подключение…", new[] { "connecting…", "туташууда…" } },
+            { "Вид", new[] { "View", "Көрүнүш" } },
+            { "Правка", new[] { "Edit", "Түзөтүү" } },
+            { "Вставить", new[] { "Paste", "Коюу" } },
+            { "Выделить всё", new[] { "Select all", "Баарын белгилөө" } },
+            { "Вырезать", new[] { "Cut", "Кесүү" } },
+            { "Копировать", new[] { "Copy", "Көчүрүү" } },
+            { "Повторить", new[] { "Redo", "Кайталоо" } },
+            { "Сохранить", new[] { "Save", "Сактоо" } },
+            { "Вкладка исчезнет, вход в аккаунт на этой вкладке будет сброшен.", new[] { "The tab will disappear and its login will be reset.", "Өтмөк жоголот, андагы аккаунтка кирүү өчүрүлөт." } },
+            { "Данные входа этой вкладки будут удалены. Другие вкладки не затронуты.", new[] { "This tab's login data will be deleted. Other tabs are not affected.", "Бул өтмөктүн кирүү маалыматтары өчүрүлөт. Башка өтмөктөргө тийбейт." } },
+            { "Любой веб-мессенджер или сервис. Укажите название и адрес.", new[] { "Any web messenger or service. Enter a name and address.", "Каалаган веб-мессенжер же кызмат. Аталышын жана дарегин жазыңыз." } },
+            { "На macOS 13 все вкладки делят одно хранилище, поэтому выход затронет все сайты.", new[] { "On macOS 13 all tabs share one storage, so logging out affects all sites.", "macOS 13тө бардык өтмөктөр бир сактагычты бөлүшөт, ошондуктан чыгуу бардык сайттарга таасир этет." } },
+            { "Получение сообщений в мессенджерах", new[] { "Receiving messages in messengers", "Мессенжерлерде билдирүүлөрдү алуу" } },
+            { "Файл скачан", new[] { "File downloaded", "Файл жүктөлдү" } },
+            { "{0}: {1} непрочитанных", new[] { "{0}: {1} unread", "{0}: {1} окулбаган" } },
+            { "Удалить «{0}»?\n\nВкладка исчезнет, вход в аккаунт на ней будет сброшен.", new[] { "Delete “{0}”?\n\nThe tab will disappear and its login will be reset.", "«{0}» өчүрөсүзбү?\n\nӨтмөк жоголот, андагы аккаунтка кирүү өчүрүлөт." } },
+            { "Выйти из аккаунта на вкладке «{0}»?\n\nДанные входа этой вкладки будут удалены. Другие вкладки не затронуты.", new[] { "Log out of the account in “{0}”?\n\nThis tab's login data will be deleted. Other tabs are not affected.", "«{0}» өтмөгүндөгү аккаунттан чыгасызбы?\n\nБул өтмөктүн кирүү маалыматтары өчүрүлөт. Башка өтмөктөргө тийбейт." } },
+            { "Удалить «{0}»?", new[] { "Delete “{0}”?", "«{0}» өчүрөсүзбү?" } },
+            { "Выйти из аккаунта на вкладке «{0}»?", new[] { "Log out of the account in “{0}”?", "«{0}» өтмөгүндөгү аккаунттан чыгасызбы?" } },
+            { "Буква «{0}»", new[] { "Letter “{0}”", "«{0}» тамгасы" } },
+            { "Картинка для вкладки «{0}»", new[] { "Picture for the “{0}” tab", "«{0}» өтмөгү үчүн сүрөт" } },
+            { "Выберите картинку для иконки вкладки «{0}»", new[] { "Choose a picture for the “{0}” tab icon", "«{0}» өтмөгүнүн сүрөтчөсү үчүн сүрөт тандаңыз" } },
+            { "Вкладка {0}", new[] { "Tab {0}", "Өтмөк {0}" } },
+            { "Сервер ответил непонятно (код {0})", new[] { "Unexpected server response (code {0})", "Сервер түшүнүксүз жооп берди (код {0})" } },
+            { "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\n\nСейчас: {0}", new[] { "Messages from your messengers will go to the shared te'm window, and replies from there will be sent through this app. The address and key are on tem.kg: Settings → Connect messengers.\n\nNow: {0}", "Мессенжерлерден билдирүүлөр te'm жалпы терезесине түшөт, ал жерден жооптор ушул тиркеме аркылуу кетет. Дарек жана ачкыч tem.kg сайтында: Жөндөөлөр → Мессенжерлерди туташтыруу.\n\nАзыр: {0}" } },
+            { "Язык", new[] { "Language", "Тил" } },
+            { "Как в системе", new[] { "System default", "Системадагыдай" } },
+            { "Язык изменится после перезапуска приложения.", new[] { "The language will change after the app restarts.", "Тил тиркеме кайра ачылгандан кийин өзгөрөт." } }
+        };
+        static string File => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MessengerBubble", "lang.txt");
+        public static string Choice
+        {
+            get { try { var v = System.IO.File.ReadAllText(File).Trim(); return v == "ru" || v == "en" || v == "ky" ? v : ""; } catch { return ""; } }
+            set { try { Directory.CreateDirectory(Path.GetDirectoryName(File)!); System.IO.File.WriteAllText(File, value); } catch { } }
+        }
+        public static readonly string Lang = Resolve();
+        static string Resolve()
+        {
+            var c = Choice; if (c != "") return c;
+            var sys = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return sys == "ru" || sys == "ky" ? sys : "en";
+        }
+        public static string L(string ru)
+        {
+            if (Lang == "ru") return ru;
+            return D.TryGetValue(ru, out var v) ? v[Lang == "en" ? 0 : 1] : ru;
+        }
+        public static string F(string ru, params object[] a) => string.Format(L(ru), a);
     }
 
     // ---------- Константы и данные ----------
@@ -64,31 +272,31 @@ namespace MessengerBubble
 
         public static readonly (string Name, string Hex)[] Colors =
         {
-            ("Красный", "#FF3B30"), ("Оранжевый", "#FF9500"), ("Жёлтый", "#FFCC00"), ("Зелёный", "#34C759"),
-            ("Голубой", "#2AABEE"), ("Синий", "#007AFF"), ("Фиолетовый", "#AF52DE"), ("Розовый", "#FF2D55"),
-            ("Серый", "#8E8E93"), ("Чёрный", "#1C1C1E"),
+            (Tr.L("Красный"), "#FF3B30"), (Tr.L("Оранжевый"), "#FF9500"), (Tr.L("Жёлтый"), "#FFCC00"), (Tr.L("Зелёный"), "#34C759"),
+            (Tr.L("Голубой"), "#2AABEE"), (Tr.L("Синий"), "#007AFF"), (Tr.L("Фиолетовый"), "#AF52DE"), (Tr.L("Розовый"), "#FF2D55"),
+            (Tr.L("Серый"), "#8E8E93"), (Tr.L("Чёрный"), "#1C1C1E"),
         };
 
         // Значки из шрифта Segoe Fluent Icons / Segoe MDL2 Assets
         public static readonly (string Name, string Glyph)[] TabSymbols =
         {
-            ("Работа", ""), ("Дом", ""), ("Личное", ""), ("Клиенты", ""),
-            ("Магазин", ""), ("Звезда", ""), ("Сердце", ""), ("Самолёт", ""),
-            ("Чат", ""), ("Телефон", ""), ("Камера", ""), ("Молния", ""),
-            ("Почта", ""), ("Глобус", ""),
+            (Tr.L("Работа"), ""), (Tr.L("Дом"), ""), (Tr.L("Личное"), ""), (Tr.L("Клиенты"), ""),
+            (Tr.L("Магазин"), ""), (Tr.L("Звезда"), ""), (Tr.L("Сердце"), ""), (Tr.L("Самолёт"), ""),
+            (Tr.L("Чат"), ""), (Tr.L("Телефон"), ""), (Tr.L("Камера"), ""), (Tr.L("Молния"), ""),
+            (Tr.L("Почта"), ""), (Tr.L("Глобус"), ""),
         };
 
         public static readonly BubbleTheme[] Themes =
         {
-            new("Фиолетово-голубая", "#7B5CFF", "#2AABEE", "#FFFFFF"),
-            new("Голубая (Telegram)", "#37BBFE", "#1D93D2", "#FFFFFF"),
-            new("Зелёная (WhatsApp)", "#25D366", "#128C7E", "#FFFFFF"),
-            new("Розовая (Instagram)", "#F58529", "#C13584", "#FFFFFF"),
-            new("Закат", "#FF9500", "#FF2D55", "#FFFFFF"),
-            new("Мятная", "#5EE7DF", "#3CA0E8", "#FFFFFF"),
-            new("Тёмная", "#48484A", "#1C1C1E", "#FFFFFF"),
-            new("Светлая", "#FFFFFF", "#E5E5EA", "#007AFF"),
-            new("Красная", "#FF6B6B", "#D7263D", "#FFFFFF"),
+            new(Tr.L("Фиолетово-голубая"), "#7B5CFF", "#2AABEE", "#FFFFFF"),
+            new(Tr.L("Голубая (Telegram)"), "#37BBFE", "#1D93D2", "#FFFFFF"),
+            new(Tr.L("Зелёная (WhatsApp)"), "#25D366", "#128C7E", "#FFFFFF"),
+            new(Tr.L("Розовая (Instagram)"), "#F58529", "#C13584", "#FFFFFF"),
+            new(Tr.L("Закат"), "#FF9500", "#FF2D55", "#FFFFFF"),
+            new(Tr.L("Мятная"), "#5EE7DF", "#3CA0E8", "#FFFFFF"),
+            new(Tr.L("Тёмная"), "#48484A", "#1C1C1E", "#FFFFFF"),
+            new(Tr.L("Светлая"), "#FFFFFF", "#E5E5EA", "#007AFF"),
+            new(Tr.L("Красная"), "#FF6B6B", "#D7263D", "#FFFFFF"),
             new("te'm", "#4A6BFF", "#2443E0", "#FFFFFF"),
         };
         public static int TemTheme => Themes.Length - 1;
@@ -96,10 +304,10 @@ namespace MessengerBubble
 
         public static readonly (string Name, string Glyph)[] BubbleSymbols =
         {
-            ("Облачка", ""), ("Сообщение", ""), ("Конверт", ""), ("Самолётик", ""),
-            ("Телефон", ""), ("Звезда", ""), ("Сердце", ""), ("Молния", ""),
-            ("Колокольчик", ""), ("Люди", ""), ("Сетка", ""),
-            ("Знак te'm", TemSymbol),
+            (Tr.L("Облачка"), ""), (Tr.L("Сообщение"), ""), (Tr.L("Конверт"), ""), (Tr.L("Самолётик"), ""),
+            (Tr.L("Телефон"), ""), (Tr.L("Звезда"), ""), (Tr.L("Сердце"), ""), (Tr.L("Молния"), ""),
+            (Tr.L("Колокольчик"), ""), (Tr.L("Люди"), ""), (Tr.L("Сетка"), ""),
+            (Tr.L("Знак te'm"), TemSymbol),
         };
 
         // Файлы попадают в чат так, будто их вставили из буфера (Ctrl+V); если поля нет, то как перетаскивание
@@ -655,16 +863,16 @@ return 'drop';
         public async Task<string> SendTextAsync(string chat, string text)
         {
             var c = Web.CoreWebView2;
-            if (c == null) return "Вкладка ещё не загрузилась";
+            if (c == null) return Tr.L("Вкладка ещё не загрузилась");
             var id = Guid.NewGuid().ToString("N");
             var tcs = new TaskCompletionSource<string>();
             sendWaits[id] = tcs;
             var js = "(async function(name, text){" + K.InboxSendJs + "\n})(" + JsonSerializer.Serialize(chat) + ", " + JsonSerializer.Serialize(text) + ")" +
                 ".then(function(r){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:String(r)}); })" +
                 ".catch(function(e){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:'Ошибка страницы: ' + e}); });";
-            try { await c.ExecuteScriptAsync(js); } catch (Exception ex) { sendWaits.Remove(id); return "Ошибка страницы: " + ex.Message; }
+            try { await c.ExecuteScriptAsync(js); } catch (Exception ex) { sendWaits.Remove(id); return Tr.L("Ошибка страницы: ") + ex.Message; }
             var done = await Task.WhenAny(tcs.Task, Task.Delay(30000));
-            if (done != tcs.Task) { sendWaits.Remove(id); return "Мессенджер не ответил"; }
+            if (done != tcs.Task) { sendWaits.Remove(id); return Tr.L("Мессенджер не ответил"); }
             return tcs.Task.Result;
         }
 
@@ -1422,7 +1630,7 @@ return 'drop';
         public readonly FlowLayoutPanel Tools = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Dock = DockStyle.Right, BackColor = Color.Transparent, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 0, U.Sc(6), 0) };
         public readonly Panel Bar = new() { Dock = DockStyle.Top, Height = U.Sc(44), BackColor = Color.Transparent };
         public readonly Panel Content = new() { Dock = DockStyle.Fill, BackColor = Color.White };
-        public readonly Label Empty = new() { Text = "Нажмите + и добавьте мессенджер", AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gray, Font = new Font("Segoe UI", 11f) };
+        public readonly Label Empty = new() { Text = Tr.L("Нажмите + и добавьте мессенджер"), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gray, Font = new Font("Segoe UI", 11f) };
         public Func<Keys, bool>? KeyHandler;
         public event Action? ResizeDone;
         public event Action<string[]>? FilesDropped;
@@ -1566,15 +1774,15 @@ return 'drop';
         readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
         readonly List<Dictionary<string, object>> pending = new();
         bool busy, flushing;
-        public string Status = "не подключено";
+        public string Status = Tr.L("не подключено");
         public bool Online;
         Settings St => Store.S;
         public bool Enabled => St.InboxServer.Trim() != "" && St.InboxToken.Trim() != "";
 
         public InboxBridge(Func<List<ServiceTab>> tabs) { this.tabs = tabs; timer.Tick += async (s, e) => await Tick(); }
 
-        public void Start() { timer.Stop(); Online = false; Status = Enabled ? "подключение…" : "не подключено"; if (!Enabled) return; _ = Hello(); timer.Start(); }
-        public void Stop() { timer.Stop(); Online = false; Status = "не подключено"; }
+        public void Start() { timer.Stop(); Online = false; Status = Enabled ? Tr.L("подключение…") : Tr.L("не подключено"); if (!Enabled) return; _ = Hello(); timer.Start(); }
+        public void Stop() { timer.Stop(); Online = false; Status = Tr.L("не подключено"); }
 
         string Url(string a)
         {
@@ -1595,12 +1803,12 @@ return 'drop';
                 var resp = await http.SendAsync(req);
                 var txt = await resp.Content.ReadAsStringAsync();
                 JsonElement j;
-                try { j = JsonDocument.Parse(txt).RootElement; } catch { Online = false; Status = "ошибка: сервер ответил непонятно (код " + (int)resp.StatusCode + ")"; return (null, Status); }
-                if (j.ValueKind == JsonValueKind.Object && j.TryGetProperty("error", out var e)) { Online = false; Status = "ошибка: " + e.GetString(); return (null, e.GetString()); }
-                Online = true; Status = "на связи";
+                try { j = JsonDocument.Parse(txt).RootElement; } catch { Online = false; Status = Tr.L("ошибка: сервер ответил непонятно (код ") + (int)resp.StatusCode + ")"; return (null, Status); }
+                if (j.ValueKind == JsonValueKind.Object && j.TryGetProperty("error", out var e)) { Online = false; Status = Tr.L("ошибка: ") + e.GetString(); return (null, e.GetString()); }
+                Online = true; Status = Tr.L("на связи");
                 return (j, null);
             }
-            catch (Exception ex) { Online = false; Status = "ошибка: " + ex.Message; return (null, ex.Message); }
+            catch (Exception ex) { Online = false; Status = Tr.L("ошибка: ") + ex.Message; return (null, ex.Message); }
         }
 
         static Dictionary<string, object> Channel(ServiceTab t) => new() { ["key"] = t.S.Id, ["kind"] = Kind(t.S.Url), ["name"] = t.S.Name };
@@ -1656,7 +1864,7 @@ return 'drop';
                     var id = m.GetProperty("id").ValueKind == JsonValueKind.Number ? m.GetProperty("id").GetInt32() : int.Parse(m.GetProperty("id").GetString() ?? "0");
                     var key = m.GetProperty("channel").GetString() ?? "";
                     var tab = tabs().FirstOrDefault(t => t.S.Id == key);
-                    string res = tab == null ? "Вкладка мессенджера не найдена"
+                    string res = tab == null ? Tr.L("Вкладка мессенджера не найдена")
                         : await tab.SendTextAsync(m.GetProperty("chat").GetString() ?? "", m.GetProperty("text").GetString() ?? "");
                     await Call("bridge_ack", new { id, ok = res == "ok" ? 1 : 0, error = res == "ok" ? "" : res });
                     await Task.Delay(1200);
@@ -1719,7 +1927,7 @@ return 'drop';
             }
             catch (WebView2RuntimeNotFoundException)
             {
-                if (MessageBox.Show("Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?",
+                if (MessageBox.Show(Tr.L("Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?"),
                         Brand.Short, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     U.Open("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                 ExitThread();
@@ -1763,12 +1971,12 @@ return 'drop';
 
         void SetupPanel()
         {
-            pinBtn = new GlyphButton("", "Закрепить окно: не прятать при клике мимо", tips);
-            var textBtn = new GlyphButton("\uE8D2", "Размер текста в мессенджерах", tips);
+            pinBtn = new GlyphButton("", Tr.L("Закрепить окно: не прятать при клике мимо"), tips);
+            var textBtn = new GlyphButton("\uE8D2", Tr.L("Размер текста в мессенджерах"), tips);
             textBtn.Click += (s, e) => { var m = Menu(); m.Items.AddRange(TextSizeItems()); m.Show(textBtn, new Point(0, textBtn.Height)); };
-            var more = new GlyphButton("", "Меню и настройки", tips);
-            var reload = new GlyphButton("", "Обновить страницу (Ctrl+R)", tips);
-            var add = new GlyphButton("", "Добавить мессенджер", tips);
+            var more = new GlyphButton("", Tr.L("Меню и настройки"), tips);
+            var reload = new GlyphButton("", Tr.L("Обновить страницу (Ctrl+R)"), tips);
+            var add = new GlyphButton("", Tr.L("Добавить мессенджер"), tips);
             pinBtn.Click += (s, e) => { pinned = !pinned; pinBtn.Active = pinned; pinBtn.Glyph = pinned ? "" : ""; pinBtn.Invalidate(); };
             more.Click += (s, e) => BuildMenu().Show(more, new Point(0, more.Height));
             reload.Click += (s, e) => Current?.Reload();
@@ -2235,7 +2443,7 @@ return 'drop';
             bubble.Dot = total == 0 && tabs.Any(t => t.HasNew);
             bubble.Render();
             foreach (Control c in panel.Tabs.Controls) c.Invalidate();
-            tray.Text = total > 0 ? $"{Brand.Short}: {total} непрочитанных" : Brand.Full;
+            tray.Text = total > 0 ? Tr.F("{0}: {1} непрочитанных", Brand.Short, total) : Brand.Full;
         }
 
         void SaveSoon() { saveTimer.Stop(); saveTimer.Start(); }
@@ -2267,7 +2475,7 @@ return 'drop';
         void RemoveService(int i)
         {
             if (i < 0 || i >= tabs.Count) return;
-            if (Ask($"Удалить «{tabs[i].S.Name}»?\n\nВкладка исчезнет, вход в аккаунт на ней будет сброшен.", "Удалить") != DialogResult.Yes) return;
+            if (Ask(Tr.F("Удалить «{0}»?\n\nВкладка исчезнет, вход в аккаунт на ней будет сброшен.", tabs[i].S.Name), Tr.L("Удалить")) != DialogResult.Yes) return;
             var t = tabs[i];
             _ = t.LogoutAsync();
             tabs.RemoveAt(i);
@@ -2281,7 +2489,7 @@ return 'drop';
         void RenameService(int i)
         {
             if (i < 0 || i >= tabs.Count) return;
-            var r = Prompt("Название вкладки", new[] { ("Название", tabs[i].S.Name) });
+            var r = Prompt(Tr.L("Название вкладки"), new[] { (Tr.L("Название"), tabs[i].S.Name) });
             if (r == null || string.IsNullOrWhiteSpace(r[0])) return;
             tabs[i].S.Name = r[0].Trim();
             SaveServices();
@@ -2303,14 +2511,14 @@ return 'drop';
         async void LogoutService(int i)
         {
             if (i < 0 || i >= tabs.Count) return;
-            if (Ask($"Выйти из аккаунта на вкладке «{tabs[i].S.Name}»?\n\nДанные входа этой вкладки будут удалены. Другие вкладки не затронуты.", "Выйти") != DialogResult.Yes) return;
+            if (Ask(Tr.F("Выйти из аккаунта на вкладке «{0}»?\n\nДанные входа этой вкладки будут удалены. Другие вкладки не затронуты.", tabs[i].S.Name), Tr.L("Выйти")) != DialogResult.Yes) return;
             await tabs[i].LogoutAsync();
             SaveServices();
         }
 
         void AddCustom()
         {
-            var r = Prompt("Свой сайт", new[] { ("Название, например Viber", ""), ("Адрес, например web.example.com", "") });
+            var r = Prompt(Tr.L("Свой сайт"), new[] { (Tr.L("Название, например Viber"), ""), (Tr.L("Адрес, например web.example.com"), "") });
             if (r == null) return;
             var u = r[1].Trim();
             if (u.Length == 0) return;
@@ -2335,7 +2543,7 @@ return 'drop';
             if (!St.Notifications) return;
             lastNotifyId = t.S.Id;
             var head = string.IsNullOrEmpty(title) ? t.S.Name : $"{title} · {t.S.Name}";
-            var text = string.IsNullOrEmpty(body) ? "Новое сообщение" : body;
+            var text = string.IsNullOrEmpty(body) ? Tr.L("Новое сообщение") : body;
             tray.ShowBalloonTip(5000, head, text, ToolTipIcon.None);
         }
 
@@ -2442,8 +2650,8 @@ return 'drop';
 
         static readonly (string Name, double Zoom)[] TextSizes =
         {
-            ("Очень мелкий", 0.75), ("Мелкий", 0.85), ("Обычный", 1.0), ("Средний", 1.15),
-            ("Крупный", 1.3), ("Очень крупный", 1.5), ("Огромный", 1.75),
+            (Tr.L("Очень мелкий"), 0.75), (Tr.L("Мелкий"), 0.85), (Tr.L("Обычный"), 1.0), (Tr.L("Средний"), 1.15),
+            (Tr.L("Крупный"), 1.3), (Tr.L("Очень крупный"), 1.5), (Tr.L("Огромный"), 1.75),
         };
 
         void SetTextZoom(double z)
@@ -2463,7 +2671,7 @@ return 'drop';
             foreach (var (n, z) in TextSizes)
                 list.Add(Item($"{n}  {(int)Math.Round(z * 100)}%", () => SetTextZoom(z), null, Math.Abs(St.TextZoom - z) < 0.01));
             list.Add(new ToolStripSeparator());
-            list.Add(new ToolStripMenuItem("Быстро: Ctrl + колёсико мыши или Ctrl+ и Ctrl-") { Enabled = false });
+            list.Add(new ToolStripMenuItem(Tr.L("Быстро: Ctrl + колёсико мыши или Ctrl+ и Ctrl-")) { Enabled = false });
             return list.ToArray();
         }
 
@@ -2499,7 +2707,7 @@ return 'drop';
                     y += 56;
                 }
                 var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 174, Top = y + 4, Width = 82 };
-                var cancel = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, Left = 262, Top = y + 4, Width = 82 };
+                var cancel = new Button { Text = Tr.L("Отмена"), DialogResult = DialogResult.Cancel, Left = 262, Top = y + 4, Width = 82 };
                 f.Controls.Add(ok);
                 f.Controls.Add(cancel);
                 f.AcceptButton = ok;
@@ -2514,7 +2722,7 @@ return 'drop';
             suppress++;
             try
             {
-                using var d = new OpenFileDialog { Title = title, Filter = "Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Все файлы|*.*" };
+                using var d = new OpenFileDialog { Title = title, Filter = Tr.L("Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Все файлы|*.*") };
                 return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
             }
             finally { suppress--; }
@@ -2543,9 +2751,9 @@ return 'drop';
             var list = new List<ToolStripItem>();
             foreach (var p in K.Presets) list.Add(Item(p.Name, () => AddService(p.Name, p.Url, p.Color), U.Letter(p.Name, p.Color, 16)));
             list.Add(new ToolStripSeparator());
-            list.Add(Item("Свой сайт…", AddCustom));
+            list.Add(Item(Tr.L("Свой сайт…"), AddCustom));
             list.Add(new ToolStripSeparator());
-            list.Add(new ToolStripMenuItem("Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт") { Enabled = false });
+            list.Add(new ToolStripMenuItem(Tr.L("Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт")) { Enabled = false });
             return list.ToArray();
         }
 
@@ -2554,18 +2762,18 @@ return 'drop';
             var m = Menu();
             if (i < 0 || i >= tabs.Count) return m;
             var t = tabs[i];
-            m.Items.Add(Item("Обновить", t.Reload));
-            m.Items.Add(Item("Открыть главную страницу", () => { t.LoadHome(); SaveServices(); }));
-            m.Items.Add(Item("Переименовать…", () => RenameService(i)));
-            var icon = new ToolStripMenuItem("Иконка");
+            m.Items.Add(Item(Tr.L("Обновить"), t.Reload));
+            m.Items.Add(Item(Tr.L("Открыть главную страницу"), () => { t.LoadHome(); SaveServices(); }));
+            m.Items.Add(Item(Tr.L("Переименовать…"), () => RenameService(i)));
+            var icon = new ToolStripMenuItem(Tr.L("Иконка"));
             icon.DropDownItems.AddRange(IconItems(t));
             m.Items.Add(icon);
             m.Items.Add(new ToolStripSeparator());
-            if (i > 0) m.Items.Add(Item("Сдвинуть влево", () => MoveService(i, -1)));
-            if (i < tabs.Count - 1) m.Items.Add(Item("Сдвинуть вправо", () => MoveService(i, 1)));
+            if (i > 0) m.Items.Add(Item(Tr.L("Сдвинуть влево"), () => MoveService(i, -1)));
+            if (i < tabs.Count - 1) m.Items.Add(Item(Tr.L("Сдвинуть вправо"), () => MoveService(i, 1)));
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Item("Выйти из аккаунта…", () => LogoutService(i)));
-            m.Items.Add(Item("Удалить вкладку…", () => RemoveService(i)));
+            m.Items.Add(Item(Tr.L("Выйти из аккаунта…"), () => LogoutService(i)));
+            m.Items.Add(Item(Tr.L("Удалить вкладку…"), () => RemoveService(i)));
             return m;
         }
 
@@ -2578,20 +2786,20 @@ return 'drop';
 
             var list = new List<ToolStripItem>
             {
-                Item("Оригинальная", () => Apply(() => { s.IconStyle = null; s.MarkColor = null; }), null, style == "" && s.MarkColor == null)
+                Item(Tr.L("Оригинальная"), () => Apply(() => { s.IconStyle = null; s.MarkColor = null; }), null, style == "" && s.MarkColor == null)
             };
-            var mark = new ToolStripMenuItem("Оригинальная с цветной меткой");
+            var mark = new ToolStripMenuItem(Tr.L("Оригинальная с цветной меткой"));
             foreach (var (n, hex) in K.Colors)
                 mark.DropDownItems.Add(Item(n, () => Apply(() => { s.IconStyle = null; s.MarkColor = hex; }), U.Swatch(hex), style == "" && s.MarkColor == hex));
             list.Add(mark);
             list.Add(new ToolStripSeparator());
-            list.Add(Item($"Буква «{(s.Name.Length > 0 ? s.Name.Substring(0, 1).ToUpperInvariant() : "?")}»",
+            list.Add(Item(Tr.F("Буква «{0}»", (s.Name.Length > 0 ? s.Name.Substring(0, 1).ToUpperInvariant() : "?")),
                 () => Apply(() => { s.IconStyle = "letter"; s.MarkColor = null; }), U.Letter(s.Name, color, 16), style == "letter"));
-            var sym = new ToolStripMenuItem("Значок");
+            var sym = new ToolStripMenuItem(Tr.L("Значок"));
             foreach (var (n, g) in K.TabSymbols)
                 sym.DropDownItems.Add(Item(n, () => Apply(() => { s.IconStyle = "symbol:" + g; s.MarkColor = null; }), U.Symbol(g, color, 16), style == "symbol:" + g));
             list.Add(sym);
-            var col = new ToolStripMenuItem("Цвет буквы или значка");
+            var col = new ToolStripMenuItem(Tr.L("Цвет буквы или значка"));
             foreach (var (n, hex) in K.Colors)
                 col.DropDownItems.Add(Item(n, () => Apply(() =>
                 {
@@ -2601,9 +2809,9 @@ return 'drop';
                 }), U.Swatch(hex), color == hex));
             list.Add(col);
             list.Add(new ToolStripSeparator());
-            list.Add(Item("Своя картинка…", () =>
+            list.Add(Item(Tr.L("Своя картинка…"), () =>
             {
-                var f = PickImage($"Картинка для вкладки «{s.Name}»");
+                var f = PickImage(Tr.F("Картинка для вкладки «{0}»", s.Name));
                 if (f == null) return;
                 t.Custom?.Dispose();
                 t.Custom = null;
@@ -2618,12 +2826,12 @@ return 'drop';
         {
             using var f = new Form { Text = "TEM", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(440, 230), Font = new Font("Segoe UI", 9.5f), TopMost = true };
-            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\nСейчас: " + inbox.Status };
-            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = "Адрес, например https://tem.kg/", Text = St.InboxServer == "" ? "https://tem.kg/" : St.InboxServer };
-            var key = new TextBox { Left = 16, Top = 116, Width = 408, PlaceholderText = "Ключ подключения", Text = St.InboxToken };
-            var ok = new Button { Text = "Подключить", Left = 16, Top = 170, Width = 120, DialogResult = DialogResult.OK };
-            var off = new Button { Text = "Отключить", Left = 144, Top = 170, Width = 120, DialogResult = DialogResult.Abort, Visible = inbox.Enabled };
-            var cancel = new Button { Text = "Отмена", Left = 304, Top = 170, Width = 120, DialogResult = DialogResult.Cancel };
+            var info = new Label { Left = 16, Top = 12, Width = 408, Height = 62, Text = Tr.L("Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\nСейчас: ") + inbox.Status };
+            var srv = new TextBox { Left = 16, Top = 82, Width = 408, PlaceholderText = Tr.L("Адрес, например https://tem.kg/"), Text = St.InboxServer == "" ? "https://tem.kg/" : St.InboxServer };
+            var key = new TextBox { Left = 16, Top = 116, Width = 408, PlaceholderText = Tr.L("Ключ подключения"), Text = St.InboxToken };
+            var ok = new Button { Text = Tr.L("Подключить"), Left = 16, Top = 170, Width = 120, DialogResult = DialogResult.OK };
+            var off = new Button { Text = Tr.L("Отключить"), Left = 144, Top = 170, Width = 120, DialogResult = DialogResult.Abort, Visible = inbox.Enabled };
+            var cancel = new Button { Text = Tr.L("Отмена"), Left = 304, Top = 170, Width = 120, DialogResult = DialogResult.Cancel };
             f.Controls.AddRange(new Control[] { info, srv, key, ok, off, cancel });
             f.AcceptButton = ok; f.CancelButton = cancel;
             var r = f.ShowDialog();
@@ -2634,8 +2842,8 @@ return 'drop';
                 panel.BeginInvoke(new Action(async () =>
                 {
                     var e = await inbox.Hello();
-                    MessageBox.Show(e ?? "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым.",
-                        e == null ? "Подключено к TEM" : "Не получилось подключиться", MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    MessageBox.Show(e ?? Tr.L("Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым."),
+                        e == null ? Tr.L("Подключено к TEM") : Tr.L("Не получилось подключиться"), MessageBoxButtons.OK, e == null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 }));
             }
             else if (r == DialogResult.Abort) { St.InboxServer = ""; St.InboxToken = ""; Store.Save(); inbox.Stop(); }
@@ -2644,7 +2852,7 @@ return 'drop';
         ContextMenuStrip BuildMenu()
         {
             var m = Menu();
-            m.Items.Add(Item(panel.Visible ? "Спрятать окно    Ctrl+Alt+M" : "Открыть окно    Ctrl+Alt+M", () => { if (panel.Visible) HidePanel(); else ShowPanel(); }));
+            m.Items.Add(Item(panel.Visible ? Tr.L("Спрятать окно    Ctrl+Alt+M") : Tr.L("Открыть окно    Ctrl+Alt+M"), () => { if (panel.Visible) HidePanel(); else ShowPanel(); }));
             m.Items.Add(new ToolStripSeparator());
             for (int i = 0; i < tabs.Count; i++)
             {
@@ -2652,38 +2860,38 @@ return 'drop';
                 var t = tabs[i];
                 m.Items.Add(Item(t.Unread > 0 ? $"{t.S.Name}  ({t.Unread})" : t.S.Name, () => { Select(idx, true); ShowPanel(); }, t.Icon(16)));
             }
-            var add = new ToolStripMenuItem("Добавить мессенджер");
+            var add = new ToolStripMenuItem(Tr.L("Добавить мессенджер"));
             add.DropDownItems.AddRange(AddItems());
             m.Items.Add(add);
             m.Items.Add(new ToolStripSeparator());
 
             if (inbox != null)
             {
-                m.Items.Add(Item(inbox.Enabled ? "TEM: " + inbox.Status : "Подключить к TEM…", InboxSetup, null, inbox.Enabled && inbox.Online));
+                m.Items.Add(Item(inbox.Enabled ? "TEM: " + inbox.Status : Tr.L("Подключить к TEM…"), InboxSetup, null, inbox.Enabled && inbox.Online));
                 m.Items.Add(new ToolStripSeparator());
             }
-            m.Items.Add(Item("Уведомления", () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
+            m.Items.Add(Item(Tr.L("Уведомления"), () => { St.Notifications = !St.Notifications; Store.Save(); }, null, St.Notifications));
             bool auto = false;
             try { auto = U.AutoStart; } catch { }
-            m.Items.Add(Item("Анимация «джинн» при открытии", () => { St.GenieAnimation = !St.GenieAnimation; Store.Save(); }, null, St.GenieAnimation));
-            m.Items.Add(Item("Показывать, кому пришло сообщение", () => { St.PeekAnimation = !St.PeekAnimation; Store.Save(); if (!St.PeekAnimation) HideAllPeeks(); }, null, St.PeekAnimation));
-            m.Items.Add(Item("Запускать при входе в Windows", () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
-            m.Items.Add(Item("Показывать плавающую кнопку", ToggleBubble, null, St.ShowBubble));
+            m.Items.Add(Item(Tr.L("Анимация «джинн» при открытии"), () => { St.GenieAnimation = !St.GenieAnimation; Store.Save(); }, null, St.GenieAnimation));
+            m.Items.Add(Item(Tr.L("Показывать, кому пришло сообщение"), () => { St.PeekAnimation = !St.PeekAnimation; Store.Save(); if (!St.PeekAnimation) HideAllPeeks(); }, null, St.PeekAnimation));
+            m.Items.Add(Item(Tr.L("Запускать при входе в Windows"), () => { try { U.AutoStart = !auto; } catch { } }, null, auto));
+            m.Items.Add(Item(Tr.L("Показывать плавающую кнопку"), ToggleBubble, null, St.ShowBubble));
 
-            var textSize = new ToolStripMenuItem("Размер текста в мессенджерах");
+            var textSize = new ToolStripMenuItem(Tr.L("Размер текста в мессенджерах"));
             textSize.DropDownItems.AddRange(TextSizeItems());
             m.Items.Add(textSize);
 
-            var hideMenu = new ToolStripMenuItem("Прятать кнопку");
-            string[] hideNames = { "Не прятать", "В угол экрана", "За край экрана" };
+            var hideMenu = new ToolStripMenuItem(Tr.L("Прятать кнопку"));
+            string[] hideNames = { Tr.L("Не прятать"), Tr.L("В угол экрана"), Tr.L("За край экрана") };
             for (int i = 0; i < hideNames.Length; i++)
             {
                 int mode = i;
                 hideMenu.DropDownItems.Add(Item(hideNames[i], () => SetHideMode(mode), null, St.BubbleHide == mode));
             }
             m.Items.Add(hideMenu);
-            var look = new ToolStripMenuItem("Вид кнопки");
-            var colors = new ToolStripMenuItem("Цвет");
+            var look = new ToolStripMenuItem(Tr.L("Вид кнопки"));
+            var colors = new ToolStripMenuItem(Tr.L("Цвет"));
             for (int i = 0; i < K.Themes.Length; i++)
             {
                 int idx = i;
@@ -2691,15 +2899,15 @@ return 'drop';
                     U.Gradient(K.Themes[i]), !St.BubbleCustom && St.BubbleTheme == idx));
             }
             look.DropDownItems.Add(colors);
-            var syms = new ToolStripMenuItem("Значок");
+            var syms = new ToolStripMenuItem(Tr.L("Значок"));
             foreach (var (n, g) in K.BubbleSymbols)
                 syms.DropDownItems.Add(Item(n, () => { St.BubbleSymbol = g; St.BubbleCustom = false; ApplyBubbleLook(); Store.Save(); },
                     g == K.TemSymbol ? U.TemMarkIcon(16) : U.Glyph(g, Color.FromArgb(60, 60, 70), 16), !St.BubbleCustom && St.BubbleSymbol == g));
             look.DropDownItems.Add(syms);
             look.DropDownItems.Add(new ToolStripSeparator());
-            look.DropDownItems.Add(Item("Своя картинка…", () =>
+            look.DropDownItems.Add(Item(Tr.L("Своя картинка…"), () =>
             {
-                var f = PickImage("Картинка для плавающей кнопки");
+                var f = PickImage(Tr.L("Картинка для плавающей кнопки"));
                 if (f == null) return;
                 bubble.CustomImage?.Dispose();
                 bubble.CustomImage = null;
@@ -2708,7 +2916,7 @@ return 'drop';
                 ApplyBubbleLook();
                 Store.Save();
             }, null, St.BubbleCustom));
-            look.DropDownItems.Add(Item("Вернуть как было", () =>
+            look.DropDownItems.Add(Item(Tr.L("Вернуть как было"), () =>
             {
 #if TEM
                 St.BubbleTheme = K.TemTheme; St.BubbleSymbol = K.TemSymbol; St.BubbleCustom = false;
@@ -2720,19 +2928,32 @@ return 'drop';
             }));
             m.Items.Add(look);
 
-            var size = new ToolStripMenuItem("Размер кнопки");
-            foreach (var (n, v) in new[] { ("Маленькая", 48), ("Средняя", 64), ("Большая", 80) })
+            var size = new ToolStripMenuItem(Tr.L("Размер кнопки"));
+            foreach (var (n, v) in new[] { (Tr.L("Маленькая"), 48), (Tr.L("Средняя"), 64), (Tr.L("Большая"), 80) })
                 size.DropDownItems.Add(Item(n, () => SetBubbleSize(v), null, St.BubbleSize == v));
             m.Items.Add(size);
 
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Item("Реклама: Агентство Добрых Дел - dobroe.agency", () => U.Open(K.AdUrl)));
-            m.Items.Add(Item("Сказать спасибо в Telegram", () => U.Open(K.ThanksUrl)));
-            m.Items.Add(Item("Поддержать на Boosty", () => U.Open(K.BoostyUrl)));
-            m.Items.Add(Item("Разработано produmano.kg", () => U.Open(K.DevUrl)));
-            m.Items.Add(Item("Проверить обновления на GitHub", () => U.Open(K.RepoUrl + "/releases/latest")));
+            m.Items.Add(Item(Tr.L("Реклама: Агентство Добрых Дел - dobroe.agency"), () => U.Open(K.AdUrl)));
+            m.Items.Add(Item(Tr.L("Сказать спасибо в Telegram"), () => U.Open(K.ThanksUrl)));
+            m.Items.Add(Item(Tr.L("Поддержать на Boosty"), () => U.Open(K.BoostyUrl)));
+            m.Items.Add(Item(Tr.L("Разработано produmano.kg"), () => U.Open(K.DevUrl)));
+            m.Items.Add(Item(Tr.L("Проверить обновления на GitHub"), () => U.Open(K.RepoUrl + "/releases/latest")));
+            var langMenu = new ToolStripMenuItem(Tr.L("Язык") + " / Language");
+            foreach (var (code, name) in new[] { ("", Tr.L("Как в системе")), ("ru", "Русский"), ("en", "English"), ("ky", "Кыргызча") })
+            {
+                var c = code;
+                langMenu.DropDownItems.Add(Item(name, () =>
+                {
+                    if (Tr.Choice == c) return;
+                    Tr.Choice = c; SaveServices();
+                    MessageBox.Show(Tr.L("Язык изменится после перезапуска приложения."), Brand.Full);
+                    tray.Visible = false; Application.Restart(); Environment.Exit(0);
+                }, null, Tr.Choice == c));
+            }
+            m.Items.Add(langMenu);
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Item("Выйти из программы", () => { SaveServices(); tray.Visible = false; ExitThread(); }));
+            m.Items.Add(Item(Tr.L("Выйти из программы"), () => { SaveServices(); tray.Visible = false; ExitThread(); }));
             return m;
         }
 
@@ -2744,7 +2965,7 @@ return 'drop';
             else
             {
                 bubble.Hide();
-                tray.ShowBalloonTip(4000, "Кнопка спрятана", "Открывайте мессенджеры сочетанием Ctrl + Alt + M или значком в трее.", ToolTipIcon.Info);
+                tray.ShowBalloonTip(4000, Tr.L("Кнопка спрятана"), Tr.L("Открывайте мессенджеры сочетанием Ctrl + Alt + M или значком в трее."), ToolTipIcon.Info);
             }
         }
     }
