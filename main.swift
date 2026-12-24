@@ -460,12 +460,65 @@ let inboxScanJS = """
 })()
 """
 
+// Фото клиентов из списка чатов: маленькая картинка 64x64 или адрес картинки
+let inboxAvatarJS = """
+(function(){
+  const out = [], h = location.host;
+  const vis = e => e && e.offsetParent !== null;
+  const t = e => e ? (e.getAttribute('title') || e.textContent || '').trim() : '';
+  let rows = [], nameOf;
+  if (h.indexOf('whatsapp') >= 0) {
+    rows = document.querySelectorAll('#pane-side [role=row], #pane-side [role=listitem]');
+    nameOf = r => { const s = Array.from(r.querySelectorAll('span[title]')).filter(vis); return s.length ? t(s[0]) : ''; };
+  } else if (h.indexOf('telegram') >= 0) {
+    rows = document.querySelectorAll('.chatlist-chat, .ListItem.Chat');
+    nameOf = r => t(r.querySelector('.peer-title, .fullName, h3'));
+  } else return '[]';
+  for (const r of rows) {
+    if (out.length >= 40) break;
+    if (!vis(r)) continue;
+    const name = nameOf(r);
+    if (!name) continue;
+    const img = Array.from(r.querySelectorAll('img')).find(i => vis(i) && i.complete && i.naturalWidth >= 24 &&
+      i.getBoundingClientRect().width >= 24 && !/emoji/i.test(i.className + ' ' + (i.alt || '')));
+    if (!img) continue;
+    const src = img.currentSrc || img.src || '';
+    if (!src) continue;
+    let d = '';
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const w = img.naturalWidth, hh = img.naturalHeight, s = Math.min(w, hh);
+      c.getContext('2d').drawImage(img, (w - s) / 2, (hh - s) / 2, s, s, 0, 0, 64, 64);
+      d = c.toDataURL('image/jpeg', 0.82);
+    } catch (e) { d = ''; }
+    if (!d && src.indexOf('https:') !== 0) continue;
+    out.push({chat: name, src: d || src, key: src.slice(0, 400)});
+  }
+  return JSON.stringify(out);
+})()
+"""
+
 func inboxKind(_ url: String) -> String {
     let h = (URL(string: url)?.host ?? "").lowercased()
     let map: [(String, String)] = [("telegram", "telegram"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("max.ru", "max"),
         ("vk.com", "vk"), ("messenger.com", "messenger"), ("linkedin", "linkedin"), ("discord", "discord"), ("slack", "slack"), ("mail.google", "gmail")]
     for (k, v) in map where h.contains(k) { return v }
     return "other"
+}
+
+// Картинка любого размера: квадрат по центру, 64x64, JPEG
+func avatarJPEG(_ img: NSImage) -> String? {
+    guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    let w = cg.width, h = cg.height, s = min(w, h)
+    guard s >= 16, let crop = cg.cropping(to: CGRect(x: (w - s) / 2, y: (h - s) / 2, width: s, height: s)),
+          let ctx = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+    ctx.interpolationQuality = .high
+    ctx.draw(crop, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+    guard let out = ctx.makeImage(),
+          let jpg = NSBitmapImageRep(cgImage: out).representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else { return nil }
+    return "data:image/jpeg;base64," + jpg.base64EncodedString()
 }
 
 // Связь с сервером «TEM»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
@@ -564,6 +617,48 @@ final class InboxBridge {
 
     private var tickN = 0
     private var lastScan: [String: String] = [:]
+    private var lastAv: [String: String] = [:]
+
+    // Раз в минуту берём фото клиентов из списка чатов и отправляем на сервер
+    private func scanAvatars() {
+        for tab in app?.tabs ?? [] {
+            tab.webView.evaluateJavaScript(inboxAvatarJS) { [weak self, weak tab] r, _ in
+                guard let self = self, let tab = tab, let s = r as? String, let d = s.data(using: .utf8),
+                      let list = (try? JSONSerialization.jsonObject(with: d)) as? [[String: String]] else { return }
+                var batch: [[String: String]] = [], keys: [String: String] = [:]
+                for it in list {
+                    let chat = it["chat"] ?? "", src = it["src"] ?? "", k = it["key"] ?? ""
+                    let lk = tab.service.id + "|" + chat
+                    if chat.isEmpty || src.isEmpty || self.lastAv[lk] == k { continue }
+                    if src.hasPrefix("data:image/") { batch.append(["chat": chat, "avatar": src]); keys[lk] = k }
+                    else if src.hasPrefix("https://"), let u = URL(string: src) {
+                        self.lastAv[lk] = k
+                        self.fetchAvatar(u) { [weak self, weak tab] du in
+                            guard let self = self, let tab = tab else { return }
+                            guard let du = du else { self.lastAv[lk] = nil; return }
+                            self.sendAvatars(tab, [["chat": chat, "avatar": du]], [lk: k])
+                        }
+                    }
+                }
+                if !batch.isEmpty { self.sendAvatars(tab, batch, keys) }
+            }
+        }
+    }
+
+    private func sendAvatars(_ tab: ServiceTab, _ items: [[String: String]], _ keys: [String: String]) {
+        for (k, v) in keys { lastAv[k] = v }
+        call("bridge_avatars", ["channel": channel(tab), "items": items]) { [weak self] _, e in
+            if e != nil { for k in keys.keys { self?.lastAv[k] = nil } }
+        }
+    }
+
+    private func fetchAvatar(_ u: URL, done: @escaping (String?) -> Void) {
+        URLSession.shared.dataTask(with: URLRequest(url: u, timeoutInterval: 15)) { data, _, _ in
+            var res: String? = nil
+            if let data = data, data.count < 800_000, let img = NSImage(data: data) { res = avatarJPEG(img) }
+            DispatchQueue.main.async { done(res) }
+        }.resume()
+    }
 
     // Раз в 8 секунд смотрим список чатов в каждой вкладке
     private func scanTabs() {
@@ -586,6 +681,7 @@ final class InboxBridge {
     private func tick() {
         tickN += 1
         if tickN % 2 == 0 { scanTabs() }
+        if tickN % 15 == 3 { scanAvatars() }
         flush()
         guard !busy else { return }
         busy = true
