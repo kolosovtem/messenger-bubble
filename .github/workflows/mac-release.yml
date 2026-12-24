@@ -7,6 +7,7 @@ on:
       - 'main.swift'
       - 'Info.plist'
       - 'build.sh'
+      - 'tem-icon-1024.png'
       - '.github/workflows/mac-release.yml'
   workflow_dispatch:
 
@@ -19,21 +20,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build app
-        run: NO_INSTALL=1 bash build.sh
+        run: EDITION=tem NO_INSTALL=1 bash build.sh
       - name: Pack
         id: pack
         run: |
           V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          ditto -c -k --sequesterRsrc --keepParent "build/Мессенджеры.app" TEM-Mac.zip
+          ditto -c -k --sequesterRsrc --keepParent "build/TEM.app" TEM-Mac.zip
           ls -la TEM-Mac.zip
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mac-v${{ steps.pack.outputs.version }}
-          name: TEM для Mac ${{ steps.pack.outputs.version }}
+          name: te'm для Mac ${{ steps.pack.outputs.version }}
           make_latest: false
           files: TEM-Mac.zip
           body: |
-            Скачайте TEM-Mac.zip, распакуйте и перенесите «Мессенджеры» в папку «Программы».
+            Скачайте TEM-Mac.zip, распакуйте и перенесите TEM в папку «Программы».
             При первом запуске: правый клик по приложению - «Открыть».

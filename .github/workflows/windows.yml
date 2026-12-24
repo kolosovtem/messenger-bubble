@@ -28,15 +28,24 @@ jobs:
         shell: pwsh
         run: Move-Item out/MessengerBubble.exe out/MessengerBubble-Windows.exe
 
+      - name: Publish te'm edition
+        shell: pwsh
+        run: |
+          Copy-Item windows/tem.ico windows/app.ico -Force
+          dotnet publish windows/MessengerBubble.csproj -c Release -o out-tem -p:TemEdition=true
+          Move-Item out-tem/MessengerBubble.exe out/TEM-Windows.exe
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-v1.9.0
-          name: Мессенджеры в кнопке для Windows 1.9.0
+          tag_name: windows-v1.10.0
+          name: Мессенджеры в кнопке для Windows 1.10.0
           make_latest: true
-          files: out/MessengerBubble-Windows.exe
+          files: |
+            out/MessengerBubble-Windows.exe
+            out/TEM-Windows.exe
           body: |
-            Скачайте MessengerBubble-Windows.exe и запустите. Установка не нужна.
+            Скачайте MessengerBubble-Windows.exe и запустите. Установка не нужна. TEM-Windows.exe - та же программа под брендом te'm для сервиса tem.kg.
 
             Windows 10 и 11 (64-бит). Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае»: программа бесплатная, без цифровой подписи.
 
