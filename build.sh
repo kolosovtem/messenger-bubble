@@ -41,6 +41,8 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 echo "3/4 Подпись..."
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 
+if [ -n "$NO_INSTALL" ]; then echo "Готово: $APP"; exit 0; fi
+
 echo "4/4 Установка..."
 DEST="/Applications"
 [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
