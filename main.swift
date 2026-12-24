@@ -966,6 +966,7 @@ final class BubbleView: NSView {
     var customImage: NSImage? { didSet { needsDisplay = true } }
     var badge = 0 { didSet { if badge != oldValue { needsDisplay = true } } }
     var dot = false { didSet { if dot != oldValue { needsDisplay = true } } }
+    var badgeLeft = false { didSet { if badgeLeft != oldValue { needsDisplay = true } } }
     var onClick: (() -> Void)?
     var onRightClick: ((NSEvent) -> Void)?
     var onDragEnd: (() -> Void)?
@@ -1029,7 +1030,7 @@ final class BubbleView: NSView {
             let ts = (text as NSString).size(withAttributes: attrs)
             let h: CGFloat = text.isEmpty ? 12 : 18
             let w = max(h, ts.width + 10)
-            let rect = NSRect(x: bounds.maxX - w - 1, y: bounds.maxY - h - 1, width: w, height: h)
+            let rect = NSRect(x: badgeLeft ? bounds.minX + 1 : bounds.maxX - w - 1, y: bounds.maxY - h - 1, width: w, height: h)
             NSColor(hex: "#FF3B30").setFill()
             let bp = NSBezierPath(roundedRect: rect, xRadius: h / 2, yRadius: h / 2)
             bp.fill()
@@ -1471,6 +1472,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         t.origin.x = home.midX < sf.midX ? sf.minX - home.width * (1 - keep) : sf.maxX - home.width * keep
         if hideMode == 1 { t.origin.y = home.midY < vf.midY ? vf.minY - home.height * (1 - keep) : vf.maxY - home.height * keep }
         bubbleTucked = true
+        // Иконки мессенджеров прячутся вместе с кнопкой, счётчик переезжает на видимый край
+        hideAllPeeks()
+        bubbleView.badgeLeft = home.midX >= sf.midX
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.25
             ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -1483,6 +1487,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         guard bubbleTucked else { return }
         let home = bubbleHomeFrame
         bubbleTucked = false
+        bubbleView.badgeLeft = false
+        if !panel.isVisible { restorePeeks() }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18
@@ -2085,8 +2091,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         if panel.isVisible && panel.isKeyWindow && currentTab === tab { return }
         let id = tab.service.id
         if !pendingPeeks.contains(id) { pendingPeeks.append(id) }
-        // Окно открыто: иконка появится, когда оно спрячется
-        if panel.isVisible || genieRunning { return }
+        // Окно открыто или кнопка спрятана: иконка появится позже
+        if panel.isVisible || genieRunning || bubbleTucked { return }
         let size: CGFloat = max(44, bubbleSize * 0.8)
         if let p = peeks[id] {
             p.view.image = tab.icon(size: 64)
@@ -2263,7 +2269,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     // Вернуть иконки, которые ещё ждут клика (после закрытия окна или перетаскивания кнопки)
     func restorePeeks() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard !self.panel.isVisible, !self.genieRunning else { return }
+            guard !self.panel.isVisible, !self.genieRunning, !self.bubbleTucked else { return }
             for id in self.pendingPeeks where self.peeks[id] == nil {
                 if let t = self.tabs.first(where: { $0.service.id == id }) { self.peek(t, bounce: false) }
             }
