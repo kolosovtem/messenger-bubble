@@ -1398,6 +1398,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         w.contentView = v
         bubbleWindow = w
         bubbleView = v
+        NotificationCenter.default.addObserver(self, selector: #selector(bubbleMoved),
+            name: NSWindow.didMoveNotification, object: w)
         applyBubbleLook()
         placeBubble()
         if showBubble { w.orderFrontRegardless() }
@@ -2070,15 +2072,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
     }
 
-    // Иконка мессенджера «выскакивает» из кнопки
+    // Кнопка видна целиком и стоит на своём месте (не спрятана, не едет)
+    var bubbleAtHome: Bool {
+        guard !bubbleTucked, let s = d.string(forKey: "bubbleOrigin") else { return !bubbleTucked }
+        let o = NSPointFromString(s), f = bubbleWindow.frame.origin
+        return abs(o.x - f.x) < 6 && abs(o.y - f.y) < 6
+    }
+
+    // Кнопка сдвинулась: иконки едут за ней, а если кнопка спряталась, прячутся тоже
+    @objc func bubbleMoved() {
+        guard !peeks.isEmpty, !genieRunning else { return }
+        if bubbleTucked || !bubbleAtHome {
+            if NSEvent.pressedMouseButtons & 1 == 0 && bubbleTucked { hideAllPeeks() }
+            return
+        }
+        let size: CGFloat = max(44, bubbleSize * 0.8)
+        for (_, p) in peeks { p.win.setFrame(peekTarget(slot: p.slot, size: size), display: true) }
+    }
+
+    // Иконка мессенджера «выскакивает» из кнопки и встаёт вплотную к ней
     func peekTarget(slot: Int, size: CGFloat) -> NSRect {
-        let b = bubbleHomeFrame
+        let b = bubbleTucked ? bubbleHomeFrame : bubbleWindow.frame
         let center = NSPoint(x: b.midX, y: b.midY)
         let vf = (bubbleWindow.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let base = atan2(vf.midY - center.y, vf.midX - center.x)
         let k = slot == 0 ? 0 : (slot % 2 == 1 ? (slot + 1) / 2 : -(slot / 2))
         let angle = base + CGFloat(k) * (.pi / 4.6)
-        let dist = b.width * 0.42 + size * 0.62
+        let dist = b.width * 0.40 + size * 0.50
         let p = NSPoint(x: center.x + cos(angle) * dist, y: center.y + sin(angle) * dist)
         return NSRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)
     }
@@ -2092,7 +2112,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let id = tab.service.id
         if !pendingPeeks.contains(id) { pendingPeeks.append(id) }
         // Окно открыто или кнопка спрятана: иконка появится позже
-        if panel.isVisible || genieRunning || bubbleTucked { return }
+        if panel.isVisible || genieRunning || bubbleTucked || !bubbleAtHome { return }
         let size: CGFloat = max(44, bubbleSize * 0.8)
         if let p = peeks[id] {
             p.view.image = tab.icon(size: 64)
@@ -2269,7 +2289,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     // Вернуть иконки, которые ещё ждут клика (после закрытия окна или перетаскивания кнопки)
     func restorePeeks() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard !self.panel.isVisible, !self.genieRunning, !self.bubbleTucked else { return }
+            guard !self.panel.isVisible, !self.genieRunning, !self.bubbleTucked, self.bubbleAtHome else { return }
             for id in self.pendingPeeks where self.peeks[id] == nil {
                 if let t = self.tabs.first(where: { $0.service.id == id }) { self.peek(t, bounce: false) }
             }
