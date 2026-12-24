@@ -35,11 +35,18 @@ jobs:
           dotnet publish windows/MessengerBubble.csproj -c Release -o out-tem -p:TemEdition=true
           Move-Item out-tem/MessengerBubble.exe out/TEM-Windows.exe
 
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content windows/MessengerBubble.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          "version=$v" >> $env:GITHUB_OUTPUT
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-v1.10.0
-          name: Мессенджеры в кнопке для Windows 1.10.0
+          tag_name: windows-v${{ steps.ver.outputs.version }}
+          name: Мессенджеры в кнопке для Windows ${{ steps.ver.outputs.version }}
           make_latest: true
           files: |
             out/MessengerBubble-Windows.exe
