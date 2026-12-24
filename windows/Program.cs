@@ -1769,6 +1769,44 @@ return 'drop';
     // Связь с сервером «TEM»: входящие уходят на сервер, ответы операторов приходят обратно и отправляются в мессенджер
     class InboxBridge
     {
+        // Фото клиентов из списка чатов: маленькая картинка 64x64 или адрес картинки
+        const string AvatarJs = @"(function(){
+  const out = [], h = location.host;
+  const vis = e => e && e.offsetParent !== null;
+  const t = e => e ? (e.getAttribute('title') || e.textContent || '').trim() : '';
+  let rows = [], nameOf;
+  if (h.indexOf('whatsapp') >= 0) {
+    rows = document.querySelectorAll('#pane-side [role=row], #pane-side [role=listitem]');
+    nameOf = r => { const s = Array.from(r.querySelectorAll('span[title]')).filter(vis); return s.length ? t(s[0]) : ''; };
+  } else if (h.indexOf('telegram') >= 0) {
+    rows = document.querySelectorAll('.chatlist-chat, .ListItem.Chat');
+    nameOf = r => t(r.querySelector('.peer-title, .fullName, h3'));
+  } else return '[]';
+  for (const r of rows) {
+    if (out.length >= 40) break;
+    if (!vis(r)) continue;
+    const name = nameOf(r);
+    if (!name) continue;
+    const img = Array.from(r.querySelectorAll('img')).find(i => vis(i) && i.complete && i.naturalWidth >= 24 &&
+      i.getBoundingClientRect().width >= 24 && !/emoji/i.test(i.className + ' ' + (i.alt || '')));
+    if (!img) continue;
+    const src = img.currentSrc || img.src || '';
+    if (!src) continue;
+    let d = '';
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const w = img.naturalWidth, hh = img.naturalHeight, s = Math.min(w, hh);
+      c.getContext('2d').drawImage(img, (w - s) / 2, (hh - s) / 2, s, s, 0, 0, 64, 64);
+      d = c.toDataURL('image/jpeg', 0.82);
+    } catch (e) { d = ''; }
+    if (!d && src.indexOf('https:') !== 0) continue;
+    out.push({chat: name, src: d || src, key: src.slice(0, 400)});
+  }
+  return JSON.stringify(out);
+})()";
+        readonly Dictionary<string, string> lastAv = new();
+        int tickN;
+
         static readonly System.Net.Http.HttpClient http = new() { Timeout = TimeSpan.FromSeconds(25) };
         readonly Func<List<ServiceTab>> tabs;
         readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
@@ -1850,8 +1888,66 @@ return 'drop';
             finally { flushing = false; }
         }
 
+        async Task ScanAvatars()
+        {
+            foreach (var t in tabs().ToList())
+            {
+                try
+                {
+                    var c = t.Web.CoreWebView2; if (c == null) continue;
+                    var raw = await c.ExecuteScriptAsync(AvatarJs);
+                    var s = JsonSerializer.Deserialize<string>(raw); if (string.IsNullOrEmpty(s)) continue;
+                    var list = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(s) ?? new();
+                    var batch = new List<Dictionary<string, string>>(); var keys = new Dictionary<string, string>();
+                    foreach (var it in list)
+                    {
+                        var chat = it.GetValueOrDefault("chat") ?? ""; var src = it.GetValueOrDefault("src") ?? ""; var k = it.GetValueOrDefault("key") ?? "";
+                        var lk = t.S.Id + "|" + chat;
+                        if (chat == "" || src == "" || (lastAv.TryGetValue(lk, out var old) && old == k)) continue;
+                        if (src.StartsWith("data:image/")) { batch.Add(new() { ["chat"] = chat, ["avatar"] = src }); keys[lk] = k; }
+                        else if (src.StartsWith("https://"))
+                        {
+                            var du = await FetchAvatar(src);
+                            if (du != null) { batch.Add(new() { ["chat"] = chat, ["avatar"] = du }); keys[lk] = k; }
+                        }
+                    }
+                    if (batch.Count == 0) continue;
+                    foreach (var kv in keys) lastAv[kv.Key] = kv.Value;
+                    var (_, err) = await Call("bridge_avatars", new Dictionary<string, object> { ["channel"] = Channel(t), ["items"] = batch });
+                    if (err != null) foreach (var kk in keys.Keys) lastAv.Remove(kk);
+                }
+                catch { }
+            }
+        }
+
+        static async Task<string?> FetchAvatar(string url)
+        {
+            try
+            {
+                var data = await http.GetByteArrayAsync(url);
+                if (data.Length > 800_000) return null;
+                using var ms = new MemoryStream(data);
+                using var src = Image.FromStream(ms);
+                int s = Math.Min(src.Width, src.Height); if (s < 16) return null;
+                using var bmp = new Bitmap(64, 64);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.White); g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(src, new Rectangle(0, 0, 64, 64), new Rectangle((src.Width - s) / 2, (src.Height - s) / 2, s, s), GraphicsUnit.Pixel);
+                }
+                using var outMs = new MemoryStream();
+                var enc = ImageCodecInfo.GetImageEncoders().First(e => e.FormatID == ImageFormat.Jpeg.Guid);
+                var ep = new EncoderParameters(1); ep.Param[0] = new EncoderParameter(Encoder.Quality, 82L);
+                bmp.Save(outMs, enc, ep);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(outMs.ToArray());
+            }
+            catch { return null; }
+        }
+
         async Task Tick()
         {
+            tickN++;
+            if (tickN % 15 == 3) _ = ScanAvatars();
             _ = Flush();
             if (busy) return;
             busy = true;
