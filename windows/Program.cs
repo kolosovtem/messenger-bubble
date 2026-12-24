@@ -192,6 +192,14 @@ if (left && left === norm(text)) {
 }
 return 'ok';";
 
+        public const string FocusInputJs = @"
+(function(){
+  const sels = ['footer [contenteditable=""true""]', '#editable-message-text', '.input-message-input',
+    '[contenteditable=""true""][role=""textbox""]', '[contenteditable=""true""]', 'textarea'];
+  for (const s of sels) { for (const e of document.querySelectorAll(s)) { if (e.offsetParent !== null) { e.focus(); return true; } } }
+  return false;
+})()";
+
         public const string InjectFilesJs = @"
 (function(files){
 const dt = new DataTransfer();
@@ -634,7 +642,7 @@ return 'drop';
         public ServiceTab(Service s)
         {
             S = s;
-            Web = new WebView2 { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.White };
+            Web = new WebView2 { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.White, AllowExternalDrop = false };
             LoadCustom();
         }
 
@@ -764,7 +772,41 @@ return 'drop';
             try { _ = Web.CoreWebView2?.ExecuteScriptAsync("window.__bubbleOpenLast && window.__bubbleOpenLast()"); } catch { }
         }
 
-        // Вставить файлы прямо в поле сообщения открытого чата
+        // Вставить файлы в поле сообщения открытого чата настоящей вставкой (как Ctrl+V):
+        // файл кладём в буфер обмена, вставляем и возвращаем буфер как было
+        public async Task PasteFiles(string[] paths)
+        {
+            var list = paths.Where(File.Exists).Take(10).ToArray();
+            if (list.Length == 0 || Web.CoreWebView2 == null) return;
+            IDataObject? saved = null;
+            try { saved = Clipboard.GetDataObject(); } catch { }
+            var keep = new DataObject();
+            if (saved != null) foreach (var f in saved.GetFormats()) { try { var d = saved.GetData(f); if (d != null) keep.SetData(f, d); } catch { } }
+            var img = new HashSet<string> { ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff" };
+            try
+            {
+                Web.Focus();
+                try { await Web.CoreWebView2.ExecuteScriptAsync(K.FocusInputJs); } catch { }
+                foreach (var p in list)
+                {
+                    var d = new DataObject();
+                    d.SetFileDropList(new System.Collections.Specialized.StringCollection { p });
+                    if (img.Contains(Path.GetExtension(p).ToLowerInvariant()))
+                    {
+                        try { using var b = new Bitmap(p); d.SetImage(new Bitmap(b)); } catch { }
+                    }
+                    Clipboard.SetDataObject(d, true);
+                    Web.Focus();
+                    SendKeys.SendWait("^v");
+                    await Task.Delay(500);
+                }
+            }
+            catch { InjectFiles(list); }
+            await Task.Delay(800);
+            try { if (keep.GetFormats().Length > 0) Clipboard.SetDataObject(keep, true); else Clipboard.Clear(); } catch { }
+        }
+
+        // Запасной путь: вставить файлы через скрипт страницы
         public void InjectFiles(string[] paths)
         {
             var files = new List<Dictionary<string, string>>();
@@ -1344,6 +1386,7 @@ return 'drop';
         public readonly Label Empty = new() { Text = "Нажмите + и добавьте мессенджер", AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gray, Font = new Font("Segoe UI", 11f) };
         public Func<Keys, bool>? KeyHandler;
         public event Action? ResizeDone;
+        public event Action<string[]>? FilesDropped;
         const int Grip = 8;
 
         public PanelForm()
@@ -1359,6 +1402,11 @@ return 'drop';
             Text = Brand.Short;
             Icon = AppIcon.Get();
             KeyPreview = true;
+            // Файл или картинку бросили в окно: вставляем в открытый чат
+            AllowDrop = true;
+            DragEnter += (s, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
+            DragOver += (s, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
+            DragDrop += (s, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) FilesDropped?.Invoke(f); };
             var holder = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0) };
             holder.Controls.Add(Content);
             Content.Controls.Add(Empty);
@@ -1698,6 +1746,20 @@ return 'drop';
             panel.Deactivate += (s, e) =>
             {
                 panel.BeginInvoke(new Action(AutoHideCheck));
+            };
+            panel.FilesDropped += async files =>
+            {
+                var t = Current;
+                if (t == null) return;
+                suppress++;
+                try
+                {
+                    panel.Activate();
+                    Native.SetForegroundWindow(panel.Handle);
+                    await Task.Delay(150);
+                    await t.PasteFiles(files);
+                }
+                finally { suppress--; }
             };
             panel.ResizeDone += () =>
             {
@@ -2204,7 +2266,7 @@ return 'drop';
             if (files != null && files.Length > 0)
             {
                 await Task.Delay(hadNew ? 1200 : 700);
-                t.InjectFiles(files);
+                await t.PasteFiles(files);
             }
         }
 
