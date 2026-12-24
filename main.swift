@@ -209,34 +209,47 @@ let inboxScanJS = """
 (function(){
   const out = [];
   const vis = e => e && e.offsetParent !== null;
-  const txt = e => e ? (e.getAttribute('title') || e.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+  const clean = s => (s || '').replace(/\\s+/g, ' ').trim();
+  const txt = e => e ? clean(e.getAttribute('title') || e.textContent) : '';
   const h = location.host;
-  function badgeNum(row, sels) {
-    for (const s of sels) { const b = row.querySelector(s); if (b && vis(b)) { const n = parseInt((b.textContent || '').replace(/\\D/g, '')); return isNaN(n) ? 1 : n; } }
+  // Счётчик непрочитанных: маленький цветной кружок с числом
+  function unread(row) {
+    const els = row.querySelectorAll('span, div');
+    for (const n of els) {
+      if (n.children.length || !/^\\d{1,4}$/.test(clean(n.textContent)) || !vis(n)) continue;
+      let p = n;
+      for (let i = 0; i < 3 && p && p !== row; i++, p = p.parentElement) {
+        const cs = getComputedStyle(p), bg = cs.backgroundColor;
+        if (bg && bg !== 'transparent' && !/rgba\\(\\d+, \\d+, \\d+, 0\\)/.test(bg) && p.getBoundingClientRect().width < 60) return parseInt(clean(n.textContent));
+      }
+      const al = (n.getAttribute('aria-label') || (n.parentElement && n.parentElement.getAttribute('aria-label')) || '');
+      if (/unread|непрочит/i.test(al)) return parseInt(clean(n.textContent));
+    }
+    for (const n of row.querySelectorAll('[aria-label]')) if (/unread|непрочит/i.test(n.getAttribute('aria-label'))) return 1;
     return 0;
   }
+  let rows = [], nameOf, textOf;
   if (h.indexOf('whatsapp') >= 0) {
-    document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]').forEach(row => {
-      const n = badgeNum(row, ['span[aria-label*="unread" i]', 'span[aria-label*="непрочитан" i]', 'span[aria-label*="Непрочитан"]']);
-      if (!n) return;
-      const titles = Array.from(row.querySelectorAll('span[title]')).filter(vis);
-      if (titles.length < 1) return;
-      const name = txt(titles[0]);
-      let text = titles.length > 1 ? txt(titles[titles.length - 1]) : '';
-      if (!text) { const sp = Array.from(row.querySelectorAll('span[dir="ltr"], span[dir="auto"]')).map(txt).filter(t => t && t !== name); text = sp[sp.length - 1] || ''; }
-      if (name && text && text !== name) out.push({chat: name, text: text});
-    });
+    rows = document.querySelectorAll('#pane-side [role="row"], #pane-side [role="listitem"]');
+    nameOf = r => { const t = Array.from(r.querySelectorAll('span[title]')).filter(vis); return t.length ? txt(t[0]) : ''; };
+    textOf = r => { const t = Array.from(r.querySelectorAll('span[title]')).filter(vis); return t.length > 1 ? txt(t[t.length - 1]) : ''; };
   } else if (h.indexOf('telegram') >= 0) {
-    document.querySelectorAll('.chatlist-chat, .ListItem.Chat').forEach(row => {
-      if (!vis(row)) return;
-      const n = badgeNum(row, ['.badge.badge-unread:not(.is-muted)', '.dialog-subtitle-badge-unread', '.badge-unread', '.ChatBadge.unread:not(.muted)', '.ChatBadge:not(.muted):not(.pinned)']);
-      if (!n) return;
-      const name = txt(row.querySelector('.peer-title, .fullName, h3'));
-      const sub = row.querySelector('.row-subtitle, .dialog-subtitle, .last-message, .subtitle');
-      let text = sub ? txt(sub.querySelector('.last-message-text, .message, .subtitle-text') || sub) : '';
-      if (name && text) out.push({chat: name, text: text});
-    });
-  }
+    rows = document.querySelectorAll('.chatlist-chat, .ListItem.Chat');
+    nameOf = r => txt(r.querySelector('.peer-title, .fullName, h3'));
+    textOf = r => {
+      const a = r.querySelector('.last-message');
+      if (a) return clean(a.textContent);
+      const k = r.querySelector('.row-subtitle, .dialog-subtitle');
+      if (!k) return '';
+      const c = k.cloneNode(true); c.querySelectorAll('.badge, [class*="badge"]').forEach(b => b.remove());
+      return clean(c.textContent);
+    };
+  } else return '[]';
+  rows.forEach(r => {
+    if (!vis(r) || !unread(r)) return;
+    const name = nameOf(r), text = textOf(r);
+    if (name && text && text !== name) out.push({chat: name, text: text});
+  });
   return JSON.stringify(out.slice(0, 30));
 })()
 """
