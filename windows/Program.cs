@@ -89,13 +89,17 @@ namespace MessengerBubble
             new("Тёмная", "#48484A", "#1C1C1E", "#FFFFFF"),
             new("Светлая", "#FFFFFF", "#E5E5EA", "#007AFF"),
             new("Красная", "#FF6B6B", "#D7263D", "#FFFFFF"),
+            new("te'm", "#4A6BFF", "#2443E0", "#FFFFFF"),
         };
+        public static int TemTheme => Themes.Length - 1;
+        public const string TemSymbol = "tem.logo";
 
         public static readonly (string Name, string Glyph)[] BubbleSymbols =
         {
             ("Облачка", ""), ("Сообщение", ""), ("Конверт", ""), ("Самолётик", ""),
             ("Телефон", ""), ("Звезда", ""), ("Сердце", ""), ("Молния", ""),
             ("Колокольчик", ""), ("Люди", ""), ("Сетка", ""),
+            ("Знак te'm", TemSymbol),
         };
 
         // Файлы попадают в чат так, будто их вставили из буфера (Ctrl+V); если поля нет, то как перетаскивание
@@ -280,6 +284,7 @@ return 'drop';
         public int BubbleTheme { get; set; } = 0;
         public string BubbleSymbol { get; set; } = "";
         public bool BubbleCustom { get; set; }
+        public bool TemLookV1 { get; set; }
         public bool Notifications { get; set; } = true;
         public bool ShowBubble { get; set; } = true;
         public string? SelectedId { get; set; }
@@ -469,6 +474,29 @@ return 'drop';
             using var br = new SolidBrush(C(hex));
             g.FillEllipse(br, 1, 1, size - 3, size - 3);
             return b;
+        }
+
+        // Знак te'm: облачко с тремя точками (синяя, мятная, синяя). Координаты сверху вниз.
+        public static void TemMark(Graphics g, RectangleF r, Color bubble)
+        {
+            float w = r.Width;
+            var b = new RectangleF(r.X + w * 0.03f, r.Y + w * 0.03f, w * 0.94f, w * 0.84f);
+            using var br = new SolidBrush(bubble);
+            g.FillEllipse(br, b);
+            g.FillPolygon(br, new[] { new PointF(r.X + w * 0.20f, r.Y + w * 0.70f), new PointF(r.X + w * 0.10f, r.Y + w * 0.98f), new PointF(r.X + w * 0.42f, r.Y + w * 0.83f) });
+            float dr = w * 0.085f, cy = b.Y + b.Height / 2;
+            var cols = new[] { C("#3355FF"), C("#16C79A"), C("#3355FF") };
+            var xs = new[] { 0.30f, 0.50f, 0.70f };
+            for (int i = 0; i < 3; i++) { using var d = new SolidBrush(cols[i]); g.FillEllipse(d, r.X + w * xs[i] - dr, cy - dr, dr * 2, dr * 2); }
+        }
+
+        public static Bitmap TemMarkIcon(int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using var g = Graphics.FromImage(bmp);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            TemMark(g, new RectangleF(0, 0, size, size), C("#3355FF"));
+            return bmp;
         }
 
         public static Bitmap Gradient(BubbleTheme t, int size = 16)
@@ -972,8 +1000,16 @@ return 'drop';
                 {
                     using var br = new LinearGradientBrush(circle, U.C(Theme.C2), U.C(Theme.C1), 225f);
                     g.FillPath(br, path);
-                    using var f = new Font(U.IconFont, circle.Width * 0.4f, GraphicsUnit.Pixel);
-                    U.DrawCentered(g, SymbolGlyph, f, U.C(Theme.Fg), new RectangleF(circle.X, circle.Y + circle.Height * 0.03f, circle.Width, circle.Height));
+                    if (SymbolGlyph == K.TemSymbol)
+                    {
+                        float m = circle.Width * 0.52f;
+                        U.TemMark(g, new RectangleF(circle.X + (circle.Width - m) / 2, circle.Y + (circle.Height - m) / 2 - m * 0.03f, m, m), Color.White);
+                    }
+                    else
+                    {
+                        using var f = new Font(U.IconFont, circle.Width * 0.4f, GraphicsUnit.Pixel);
+                        U.DrawCentered(g, SymbolGlyph, f, U.C(Theme.Fg), new RectangleF(circle.X, circle.Y + circle.Height * 0.03f, circle.Width, circle.Height));
+                    }
                 }
                 using (var pen = new Pen(Theme.C1 == "#FFFFFF" ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(70, 255, 255, 255), 1f))
                     g.DrawEllipse(pen, circle);
@@ -2002,6 +2038,14 @@ return 'drop';
 
         void ApplyBubbleLook(bool render = true)
         {
+#if TEM
+            // te'm: один раз ставим фирменный вид кнопки, дальше пользователь может выбрать свой
+            if (!St.TemLookV1)
+            {
+                St.TemLookV1 = true; St.BubbleTheme = K.TemTheme; St.BubbleSymbol = K.TemSymbol; St.BubbleCustom = false;
+                Store.Save();
+            }
+#endif
             bubble.Theme = St.BubbleTheme >= 0 && St.BubbleTheme < K.Themes.Length ? K.Themes[St.BubbleTheme] : K.Themes[0];
             bubble.SymbolGlyph = St.BubbleSymbol;
             bubble.CustomImage?.Dispose();
@@ -2553,7 +2597,7 @@ return 'drop';
             var syms = new ToolStripMenuItem("Значок");
             foreach (var (n, g) in K.BubbleSymbols)
                 syms.DropDownItems.Add(Item(n, () => { St.BubbleSymbol = g; St.BubbleCustom = false; ApplyBubbleLook(); Store.Save(); },
-                    U.Glyph(g, Color.FromArgb(60, 60, 70), 16), !St.BubbleCustom && St.BubbleSymbol == g));
+                    g == K.TemSymbol ? U.TemMarkIcon(16) : U.Glyph(g, Color.FromArgb(60, 60, 70), 16), !St.BubbleCustom && St.BubbleSymbol == g));
             look.DropDownItems.Add(syms);
             look.DropDownItems.Add(new ToolStripSeparator());
             look.DropDownItems.Add(Item("Своя картинка…", () =>
@@ -2569,7 +2613,11 @@ return 'drop';
             }, null, St.BubbleCustom));
             look.DropDownItems.Add(Item("Вернуть как было", () =>
             {
+#if TEM
+                St.BubbleTheme = K.TemTheme; St.BubbleSymbol = K.TemSymbol; St.BubbleCustom = false;
+#else
                 St.BubbleTheme = 0; St.BubbleSymbol = ""; St.BubbleCustom = false;
+#endif
                 ApplyBubbleLook();
                 Store.Save();
             }));
