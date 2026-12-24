@@ -10,6 +10,212 @@ import ServiceManagement
 import UniformTypeIdentifiers
 import UserNotifications
 
+// MARK: - Языки: русский, английский, кыргызский
+enum Tr {
+    static let dict: [String: [String]] = [
+    "Мессенджеры": ["Messengers", "Мессенжерлер"],
+    "Мессенджеры в кнопке": ["Messenger Bubble", "Мессенжерлер баскычта"],
+    "Адрес, например https://tem.kg/": ["Address, for example https://tem.kg/", "Дарек, мисалы https://tem.kg/"],
+    "Адрес, например web.example.com": ["Address, for example web.example.com", "Дарек, мисалы web.example.com"],
+    "Адрес, например web.max.ru": ["Address, for example web.max.ru", "Дарек, мисалы web.max.ru"],
+    "Анимация «джинн» при открытии": ["“Genie” opening animation", "Ачылгандагы «жин» анимациясы"],
+    "Большая": ["Large", "Чоң"],
+    "Средняя": ["Medium", "Орточо"],
+    "Маленькая": ["Small", "Кичине"],
+    "Быстро: Ctrl + колёсико мыши или Ctrl+ и Ctrl-": ["Quick: Ctrl + mouse wheel or Ctrl+ and Ctrl-", "Тез: Ctrl + чычкандын дөңгөлөгү же Ctrl+ жана Ctrl-"],
+    "Быстро: ⌘+ и ⌘-": ["Quick: ⌘+ and ⌘-", "Тез: ⌘+ жана ⌘-"],
+    "В угол экрана": ["Into the screen corner", "Экрандын бурчуна"],
+    "За край экрана": ["Behind the screen edge", "Экрандын четинин артына"],
+    "Не прятать": ["Don't hide", "Жашырбоо"],
+    "Вернуть как было": ["Reset to default", "Мурдагыдай кылуу"],
+    "Вид кнопки": ["Button look", "Баскычтын көрүнүшү"],
+    "Вкладка ещё не загрузилась": ["The tab has not loaded yet", "Өтмөк азырынча жүктөлө элек"],
+    "Вкладка мессенджера не найдена": ["Messenger tab not found", "Мессенжердин өтмөгү табылган жок"],
+    "Выйти из аккаунта…": ["Log out…", "Аккаунттан чыгуу…"],
+    "Выйти из программы": ["Quit", "Программадан чыгуу"],
+    "Выйти": ["Log out", "Чыгуу"],
+    "Глобус": ["Globe", "Глобус"],
+    "Голубая (Telegram)": ["Sky blue (Telegram)", "Көгүлтүр (Telegram)"],
+    "Голубой": ["Sky blue", "Көгүлтүр"],
+    "Для работы нужен компонент Microsoft Edge WebView2. Он бесплатный и обычно уже есть в Windows 10 и 11.\n\nОткрыть страницу загрузки?": ["The app needs the Microsoft Edge WebView2 component. It is free and is usually already installed on Windows 10 and 11.\n\nOpen the download page?", "Иштөө үчүн Microsoft Edge WebView2 компоненти керек. Ал акысыз жана адатта Windows 10 жана 11де мурунтан эле бар.\n\nЖүктөө баракчасын ачасызбы?"],
+    "Добавить мессенджер": ["Add messenger", "Мессенжер кошуу"],
+    "Добавить": ["Add", "Кошуу"],
+    "Дом": ["Home", "Үй"],
+    "Работа": ["Work", "Жумуш"],
+    "Личное": ["Personal", "Жеке"],
+    "Клиенты": ["Customers", "Кардарлар"],
+    "Магазин": ["Shop", "Дүкөн"],
+    "Звезда": ["Star", "Жылдыз"],
+    "Сердце": ["Heart", "Жүрөк"],
+    "Самолёт": ["Plane", "Учак"],
+    "Самолётик": ["Paper plane", "Кагаз учак"],
+    "Чат": ["Chat", "Чат"],
+    "Телефон": ["Phone", "Телефон"],
+    "Камера": ["Camera", "Камера"],
+    "Молния": ["Lightning", "Чагылган"],
+    "Почта": ["Mail", "Почта"],
+    "Облачка": ["Bubbles", "Булутчалар"],
+    "Облачко": ["Bubble", "Булутча"],
+    "Облачко с точками": ["Bubble with dots", "Чекиттүү булутча"],
+    "Два облачка": ["Two bubbles", "Эки булутча"],
+    "Сообщение": ["Message", "Билдирүү"],
+    "Конверт": ["Envelope", "Конверт"],
+    "Колокольчик": ["Bell", "Коңгуроо"],
+    "Люди": ["People", "Адамдар"],
+    "Человечки": ["People", "Адамдар"],
+    "Сетка": ["Grid", "Тор"],
+    "Деньги": ["Money", "Акча"],
+    "Офис": ["Office", "Кеңсе"],
+    "Семья": ["Family", "Үй-бүлө"],
+    "Знак te'm": ["te'm mark", "te'm белгиси"],
+    "Значок": ["Icon", "Белги"],
+    "Иконка": ["Icon", "Сүрөтчө"],
+    "Цвет": ["Color", "Түс"],
+    "Жёлтый": ["Yellow", "Сары"],
+    "Зелёный": ["Green", "Жашыл"],
+    "Красный": ["Red", "Кызыл"],
+    "Оранжевый": ["Orange", "Кызгылт сары"],
+    "Синий": ["Blue", "Көк"],
+    "Фиолетовый": ["Purple", "Кызгылт көк"],
+    "Розовый": ["Pink", "Кызгылт"],
+    "Серый": ["Grey", "Боз"],
+    "Чёрный": ["Black", "Кара"],
+    "Закат": ["Sunset", "Күн батыш"],
+    "Зелёная (WhatsApp)": ["Green (WhatsApp)", "Жашыл (WhatsApp)"],
+    "Розовая (Instagram)": ["Pink (Instagram)", "Кызгылт (Instagram)"],
+    "Красная": ["Red", "Кызыл"],
+    "Мятная": ["Mint", "Жалбыз"],
+    "Тёмная": ["Dark", "Караңгы"],
+    "Светлая": ["Light", "Ачык"],
+    "Фиолетово-голубая": ["Purple-blue", "Кызгылт көк-көгүлтүр"],
+    "Закрепить окно: не прятать при клике мимо": ["Pin window: don't hide when clicking outside", "Терезени бекитүү: сыртты чыкылдатканда жашырбоо"],
+    "Запускать при входе в Windows": ["Launch at Windows sign-in", "Windows'ка киргенде иштетүү"],
+    "Запускать при входе в систему": ["Launch at login", "Системага киргенде иштетүү"],
+    "Картинка для плавающей кнопки": ["Picture for the floating button", "Калкыма баскыч үчүн сүрөт"],
+    "Выберите картинку для плавающей кнопки": ["Choose a picture for the floating button", "Калкыма баскыч үчүн сүрөт тандаңыз"],
+    "Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Все файлы|*.*": ["Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|All files|*.*", "Сүрөттөр|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|Бардык файлдар|*.*"],
+    "Ключ подключения": ["Connection key", "Туташтыруу ачкычы"],
+    "Кнопка спрятана": ["Button hidden", "Баскыч жашырылды"],
+    "Крупный": ["Large", "Чоң"],
+    "Мелкий": ["Small", "Майда"],
+    "Обычный": ["Normal", "Кадимки"],
+    "Средний": ["Medium", "Орточо"],
+    "Очень крупный": ["Extra large", "Абдан чоң"],
+    "Очень мелкий": ["Extra small", "Абдан майда"],
+    "Огромный": ["Huge", "Эң чоң"],
+    "Крупнее текст": ["Larger text", "Текстти чоңойтуу"],
+    "Мельче текст": ["Smaller text", "Текстти кичирейтүү"],
+    "Обычный текст": ["Normal text", "Кадимки текст"],
+    "Меню и настройки": ["Menu and settings", "Меню жана жөндөөлөр"],
+    "Мессенджер не ответил": ["The messenger did not respond", "Мессенжер жооп берген жок"],
+    "Нажмите + и добавьте мессенджер": ["Click + and add a messenger", "+ басып, мессенжер кошуңуз"],
+    "Название вкладки": ["Tab name", "Өтмөктүн аталышы"],
+    "Название": ["Name", "Аталышы"],
+    "Название, например Viber": ["Name, for example Viber", "Аталышы, мисалы Viber"],
+    "Название, например MAX": ["Name, for example MAX", "Аталышы, мисалы MAX"],
+    "Не получилось подключиться": ["Could not connect", "Туташуу мүмкүн болгон жок"],
+    "Не получилось изменить автозапуск": ["Could not change launch at login", "Автоиштетүүнү өзгөртүү мүмкүн болгон жок"],
+    "Неверный адрес сервера": ["Wrong server address", "Сервердин дареги туура эмес"],
+    "Новое сообщение": ["New message", "Жаңы билдирүү"],
+    "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым.": ["New messages from your messengers will appear in te'm on tem.kg. Keep the app running.", "Мессенжерлерден жаңы билдирүүлөр tem.kg сайтындагы te'm'де пайда болот. Тиркемени күйүк калтырыңыз."],
+    "Обновить страницу (Ctrl+R)": ["Reload page (Ctrl+R)", "Баракты жаңылоо (Ctrl+R)"],
+    "Обновить страницу (⌘R)": ["Reload page (⌘R)", "Баракты жаңылоо (⌘R)"],
+    "Обновить": ["Reload", "Жаңылоо"],
+    "Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт": ["You can add the same messenger several times: each tab has its own account", "Бир мессенжерди бир нече жолу кошсо болот: ар бир өтмөктүн өз аккаунту бар"],
+    "Оригинальная с цветной меткой": ["Original with a color mark", "Түстүү белгиси бар оригинал"],
+    "Оригинальная": ["Original", "Оригинал"],
+    "Отключить": ["Disconnect", "Ажыратуу"],
+    "Подключить": ["Connect", "Туташтыруу"],
+    "Отмена": ["Cancel", "Жокко чыгаруу"],
+    "Отменить": ["Undo", "Артка кайтаруу"],
+    "Открывайте мессенджеры сочетанием Ctrl + Alt + M или значком в трее.": ["Open your messengers with Ctrl + Alt + M or the tray icon.", "Мессенжерлерди Ctrl + Alt + M же трейдеги белги менен ачыңыз."],
+    "Открывайте мессенджеры сочетанием ⌃⌥M (Control + Option + M). Вернуть кнопку можно в меню «…» в окне.": ["Open your messengers with ⌃⌥M (Control + Option + M). You can bring the button back from the “…” menu in the window.", "Мессенжерлерди ⌃⌥M (Control + Option + M) менен ачыңыз. Баскычты терезедеги «…» менюсунан кайтарсаңыз болот."],
+    "Открыть главную страницу": ["Open home page", "Башкы баракты ачуу"],
+    "Открыть окно    Ctrl+Alt+M": ["Open window    Ctrl+Alt+M", "Терезени ачуу    Ctrl+Alt+M"],
+    "Спрятать окно    Ctrl+Alt+M": ["Hide window    Ctrl+Alt+M", "Терезени жашыруу    Ctrl+Alt+M"],
+    "Открыть окно  ⌃⌥M": ["Open window  ⌃⌥M", "Терезени ачуу  ⌃⌥M"],
+    "Спрятать окно  ⌃⌥M": ["Hide window  ⌃⌥M", "Терезени жашыруу  ⌃⌥M"],
+    "Спрятать окно": ["Hide window", "Терезени жашыруу"],
+    "Ошибка страницы: ": ["Page error: ", "Барактын катасы: "],
+    "Переименовать…": ["Rename…", "Атын өзгөртүү…"],
+    "Поддержать на Boosty": ["Support on Boosty", "Boosty'де колдоо"],
+    "Подключено к TEM": ["Connected to TEM", "TEM'ге туташты"],
+    "Подключить к TEM…": ["Connect to TEM…", "TEM'ге туташтыруу…"],
+    "Показывать плавающую кнопку": ["Show floating button", "Калкыма баскычты көрсөтүү"],
+    "Показывать, кому пришло сообщение": ["Show who got a message", "Кимге билдирүү келгенин көрсөтүү"],
+    "Проверить обновления на GitHub": ["Check for updates on GitHub", "GitHub'да жаңыртууларды текшерүү"],
+    "Прятать кнопку": ["Hide button", "Баскычты жашыруу"],
+    "Размер кнопки": ["Button size", "Баскычтын өлчөмү"],
+    "Размер текста в мессенджерах": ["Text size in messengers", "Мессенжерлердеги тексттин өлчөмү"],
+    "Разработано produmano.kg": ["Made by produmano.kg", "produmano.kg иштеп чыккан"],
+    "Реклама: Агентство Добрых Дел - dobroe.agency": ["Ad: Dobroe Agency - dobroe.agency", "Жарнама: Dobroe Agency - dobroe.agency"],
+    "Свой сайт": ["Custom site", "Өз сайтыңыз"],
+    "Свой сайт…": ["Custom site…", "Өз сайтыңыз…"],
+    "Своя картинка…": ["Custom picture…", "Өз сүрөтүңүз…"],
+    "Сдвинуть влево": ["Move left", "Солго жылдыруу"],
+    "Сдвинуть вправо": ["Move right", "Оңго жылдыруу"],
+    "Сказать спасибо в Telegram": ["Say thanks on Telegram", "Telegram'да рахмат айтуу"],
+    "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\nСейчас: ": ["Messages from your messengers will go to the shared te'm window, and replies from there will be sent through this app. The address and key are on tem.kg: Settings → Connect messengers.\nNow: ", "Мессенжерлерден билдирүүлөр te'm жалпы терезесине түшөт, ал жерден жооптор ушул тиркеме аркылуу кетет. Дарек жана ачкыч tem.kg сайтында: Жөндөөлөр → Мессенжерлерди туташтыруу.\nАзыр: "],
+    "Уведомления": ["Notifications", "Билдирмелер"],
+    "Удалить вкладку…": ["Delete tab…", "Өтмөктү өчүрүү…"],
+    "Удалить": ["Delete", "Өчүрүү"],
+    "Цвет буквы или значка": ["Letter or icon color", "Тамганын же белгинин түсү"],
+    "на связи": ["online", "байланышта"],
+    "не подключено": ["not connected", "туташкан эмес"],
+    "ошибка: ": ["error: ", "ката: "],
+    "ошибка: сервер ответил непонятно (код ": ["error: unexpected server response (code ", "ката: сервер түшүнүксүз жооп берди (код "],
+    "подключение…": ["connecting…", "туташууда…"],
+    "Вид": ["View", "Көрүнүш"],
+    "Правка": ["Edit", "Түзөтүү"],
+    "Вставить": ["Paste", "Коюу"],
+    "Выделить всё": ["Select all", "Баарын белгилөө"],
+    "Вырезать": ["Cut", "Кесүү"],
+    "Копировать": ["Copy", "Көчүрүү"],
+    "Повторить": ["Redo", "Кайталоо"],
+    "Сохранить": ["Save", "Сактоо"],
+    "Вкладка исчезнет, вход в аккаунт на этой вкладке будет сброшен.": ["The tab will disappear and its login will be reset.", "Өтмөк жоголот, андагы аккаунтка кирүү өчүрүлөт."],
+    "Данные входа этой вкладки будут удалены. Другие вкладки не затронуты.": ["This tab's login data will be deleted. Other tabs are not affected.", "Бул өтмөктүн кирүү маалыматтары өчүрүлөт. Башка өтмөктөргө тийбейт."],
+    "Любой веб-мессенджер или сервис. Укажите название и адрес.": ["Any web messenger or service. Enter a name and address.", "Каалаган веб-мессенжер же кызмат. Аталышын жана дарегин жазыңыз."],
+    "На macOS 13 все вкладки делят одно хранилище, поэтому выход затронет все сайты.": ["On macOS 13 all tabs share one storage, so logging out affects all sites.", "macOS 13тө бардык өтмөктөр бир сактагычты бөлүшөт, ошондуктан чыгуу бардык сайттарга таасир этет."],
+    "Получение сообщений в мессенджерах": ["Receiving messages in messengers", "Мессенжерлерде билдирүүлөрдү алуу"],
+    "Файл скачан": ["File downloaded", "Файл жүктөлдү"],
+    "{0}: {1} непрочитанных": ["{0}: {1} unread", "{0}: {1} окулбаган"],
+    "Удалить «{0}»?\n\nВкладка исчезнет, вход в аккаунт на ней будет сброшен.": ["Delete “{0}”?\n\nThe tab will disappear and its login will be reset.", "«{0}» өчүрөсүзбү?\n\nӨтмөк жоголот, андагы аккаунтка кирүү өчүрүлөт."],
+    "Выйти из аккаунта на вкладке «{0}»?\n\nДанные входа этой вкладки будут удалены. Другие вкладки не затронуты.": ["Log out of the account in “{0}”?\n\nThis tab's login data will be deleted. Other tabs are not affected.", "«{0}» өтмөгүндөгү аккаунттан чыгасызбы?\n\nБул өтмөктүн кирүү маалыматтары өчүрүлөт. Башка өтмөктөргө тийбейт."],
+    "Удалить «{0}»?": ["Delete “{0}”?", "«{0}» өчүрөсүзбү?"],
+    "Выйти из аккаунта на вкладке «{0}»?": ["Log out of the account in “{0}”?", "«{0}» өтмөгүндөгү аккаунттан чыгасызбы?"],
+    "Буква «{0}»": ["Letter “{0}”", "«{0}» тамгасы"],
+    "Картинка для вкладки «{0}»": ["Picture for the “{0}” tab", "«{0}» өтмөгү үчүн сүрөт"],
+    "Выберите картинку для иконки вкладки «{0}»": ["Choose a picture for the “{0}” tab icon", "«{0}» өтмөгүнүн сүрөтчөсү үчүн сүрөт тандаңыз"],
+    "Вкладка {0}": ["Tab {0}", "Өтмөк {0}"],
+    "Сервер ответил непонятно (код {0})": ["Unexpected server response (code {0})", "Сервер түшүнүксүз жооп берди (код {0})"],
+    "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\n\nСейчас: {0}": ["Messages from your messengers will go to the shared te'm window, and replies from there will be sent through this app. The address and key are on tem.kg: Settings → Connect messengers.\n\nNow: {0}", "Мессенжерлерден билдирүүлөр te'm жалпы терезесине түшөт, ал жерден жооптор ушул тиркеме аркылуу кетет. Дарек жана ачкыч tem.kg сайтында: Жөндөөлөр → Мессенжерлерди туташтыруу.\n\nАзыр: {0}"],
+    "Язык": ["Language", "Тил"],
+    "Как в системе": ["System default", "Системадагыдай"],
+    "Язык изменится после перезапуска приложения.": ["The language will change after the app restarts.", "Тил тиркеме кайра ачылгандан кийин өзгөрөт."]
+    ]
+    static var choice: String {
+        get { let v = UserDefaults.standard.string(forKey: "appLang") ?? ""; return ["ru", "en", "ky"].contains(v) ? v : "" }
+        set { UserDefaults.standard.set(newValue, forKey: "appLang") }
+    }
+    static let lang: String = {
+        let c = Tr.choice
+        if !c.isEmpty { return c }
+        let sys = String((Locale.preferredLanguages.first ?? "en").prefix(2))
+        return sys == "ru" || sys == "ky" ? sys : "en"
+    }()
+}
+func Lz(_ ru: String) -> String {
+    if Tr.lang == "ru" { return ru }
+    guard let v = Tr.dict[ru] else { return ru }
+    return Tr.lang == "en" ? v[0] : v[1]
+}
+func LzF(_ ru: String, _ args: CustomStringConvertible...) -> String {
+    var r = Lz(ru)
+    for (i, a) in args.enumerated() { r = r.replacingOccurrences(of: "{\(i)}", with: a.description) }
+    return r
+}
+
 // MARK: - Константы
 
 let safariUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
@@ -268,7 +474,7 @@ final class InboxBridge {
     private var timer: Timer?
     private var busy = false
     private var pending: [[String: Any]] = []
-    private(set) var status = "не подключено"
+    private(set) var status = Lz("не подключено")
     private(set) var online = false
     let d = UserDefaults.standard
 
@@ -285,15 +491,15 @@ final class InboxBridge {
     func start() {
         timer?.invalidate(); timer = nil
         online = false
-        guard enabled else { status = "не подключено"; return }
-        status = "подключение…"
+        guard enabled else { status = Lz("не подключено"); return }
+        status = Lz("подключение…")
         hello()
         let t = Timer(timeInterval: 4, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 
-    func stop() { timer?.invalidate(); timer = nil; online = false; status = "не подключено" }
+    func stop() { timer?.invalidate(); timer = nil; online = false; status = Lz("не подключено") }
 
     private func url(_ a: String) -> URL? {
         var s = server.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -304,7 +510,7 @@ final class InboxBridge {
     }
 
     func call(_ a: String, _ body: [String: Any]?, done: @escaping ([String: Any]?, String?) -> Void) {
-        guard let u = url(a) else { done(nil, "Неверный адрес сервера"); return }
+        guard let u = url(a) else { done(nil, Lz("Неверный адрес сервера")); return }
         var r = URLRequest(url: u, timeoutInterval: 25)
         r.httpMethod = body == nil ? "GET" : "POST"
         r.setValue(token, forHTTPHeaderField: "X-Bridge-Token")
@@ -317,9 +523,9 @@ final class InboxBridge {
             if let data = data { j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
             var e: String? = err?.localizedDescription
             if e == nil, let m = j?["error"] as? String { e = m }
-            if e == nil, j == nil { e = "Сервер ответил непонятно (код \((resp as? HTTPURLResponse)?.statusCode ?? 0))" }
+            if e == nil, j == nil { e = LzF("Сервер ответил непонятно (код {0})", "\((resp as? HTTPURLResponse)?.statusCode ?? 0)") }
             DispatchQueue.main.async {
-                if let e = e { self.online = false; self.status = "ошибка: " + e } else { self.online = true; self.status = "на связи" }
+                if let e = e { self.online = false; self.status = Lz("ошибка: ") + e } else { self.online = true; self.status = Lz("на связи") }
                 done(e == nil ? j : nil, e)
             }
         }.resume()
@@ -398,7 +604,7 @@ final class InboxBridge {
         let chat = m["chat"] as? String ?? ""
         let text = m["text"] as? String ?? ""
         guard let tab = app?.tabs.first(where: { $0.service.id == key }) else {
-            call("bridge_ack", ["id": id, "ok": 0, "error": "Вкладка мессенджера не найдена"]) { _, _ in }
+            call("bridge_ack", ["id": id, "ok": 0, "error": Lz("Вкладка мессенджера не найдена")]) { _, _ in }
             deliver(list, i + 1); return
         }
         tab.sendText(chat: chat, text: text) { [weak self] res in
@@ -443,31 +649,31 @@ func parseUnread(_ title: String) -> Int {
 }
 
 let iconColors: [(String, String)] = [
-    ("Красный", "#FF3B30"), ("Оранжевый", "#FF9500"), ("Жёлтый", "#FFCC00"), ("Зелёный", "#34C759"),
-    ("Голубой", "#2AABEE"), ("Синий", "#007AFF"), ("Фиолетовый", "#AF52DE"), ("Розовый", "#FF2D55"),
-    ("Серый", "#8E8E93"), ("Чёрный", "#1C1C1E"),
+    (Lz("Красный"), "#FF3B30"), (Lz("Оранжевый"), "#FF9500"), (Lz("Жёлтый"), "#FFCC00"), (Lz("Зелёный"), "#34C759"),
+    (Lz("Голубой"), "#2AABEE"), (Lz("Синий"), "#007AFF"), (Lz("Фиолетовый"), "#AF52DE"), (Lz("Розовый"), "#FF2D55"),
+    (Lz("Серый"), "#8E8E93"), (Lz("Чёрный"), "#1C1C1E"),
 ]
 
 let iconSymbols: [(String, String)] = [
-    ("Работа", "briefcase.fill"), ("Дом", "house.fill"), ("Личное", "person.fill"),
-    ("Клиенты", "person.2.fill"), ("Семья", "figure.2.and.child.holdinghands"), ("Магазин", "cart.fill"),
-    ("Офис", "building.2.fill"), ("Звезда", "star.fill"), ("Сердце", "heart.fill"),
-    ("Самолёт", "airplane"), ("Чат", "bubble.left.fill"), ("Телефон", "phone.fill"),
-    ("Камера", "camera.fill"), ("Деньги", "dollarsign.circle.fill"), ("Молния", "bolt.fill"),
+    (Lz("Работа"), "briefcase.fill"), (Lz("Дом"), "house.fill"), (Lz("Личное"), "person.fill"),
+    (Lz("Клиенты"), "person.2.fill"), (Lz("Семья"), "figure.2.and.child.holdinghands"), (Lz("Магазин"), "cart.fill"),
+    (Lz("Офис"), "building.2.fill"), (Lz("Звезда"), "star.fill"), (Lz("Сердце"), "heart.fill"),
+    (Lz("Самолёт"), "airplane"), (Lz("Чат"), "bubble.left.fill"), (Lz("Телефон"), "phone.fill"),
+    (Lz("Камера"), "camera.fill"), (Lz("Деньги"), "dollarsign.circle.fill"), (Lz("Молния"), "bolt.fill"),
 ]
 
 struct BubbleTheme { let name: String; let c1: String; let c2: String; let fg: String }
 
 let bubbleThemes: [BubbleTheme] = [
-    BubbleTheme(name: "Фиолетово-голубая", c1: "#7B5CFF", c2: "#2AABEE", fg: "#FFFFFF"),
-    BubbleTheme(name: "Голубая (Telegram)", c1: "#37BBFE", c2: "#1D93D2", fg: "#FFFFFF"),
-    BubbleTheme(name: "Зелёная (WhatsApp)", c1: "#25D366", c2: "#128C7E", fg: "#FFFFFF"),
-    BubbleTheme(name: "Розовая (Instagram)", c1: "#F58529", c2: "#C13584", fg: "#FFFFFF"),
-    BubbleTheme(name: "Закат", c1: "#FF9500", c2: "#FF2D55", fg: "#FFFFFF"),
-    BubbleTheme(name: "Мятная", c1: "#5EE7DF", c2: "#3CA0E8", fg: "#FFFFFF"),
-    BubbleTheme(name: "Тёмная", c1: "#48484A", c2: "#1C1C1E", fg: "#FFFFFF"),
-    BubbleTheme(name: "Светлая", c1: "#FFFFFF", c2: "#E5E5EA", fg: "#007AFF"),
-    BubbleTheme(name: "Красная", c1: "#FF6B6B", c2: "#D7263D", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Фиолетово-голубая"), c1: "#7B5CFF", c2: "#2AABEE", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Голубая (Telegram)"), c1: "#37BBFE", c2: "#1D93D2", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Зелёная (WhatsApp)"), c1: "#25D366", c2: "#128C7E", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Розовая (Instagram)"), c1: "#F58529", c2: "#C13584", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Закат"), c1: "#FF9500", c2: "#FF2D55", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Мятная"), c1: "#5EE7DF", c2: "#3CA0E8", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Тёмная"), c1: "#48484A", c2: "#1C1C1E", fg: "#FFFFFF"),
+    BubbleTheme(name: Lz("Светлая"), c1: "#FFFFFF", c2: "#E5E5EA", fg: "#007AFF"),
+    BubbleTheme(name: Lz("Красная"), c1: "#FF6B6B", c2: "#D7263D", fg: "#FFFFFF"),
     BubbleTheme(name: "te'm", c1: "#4A6BFF", c2: "#2443E0", fg: "#FFFFFF"),
 ]
 
@@ -496,12 +702,12 @@ func drawTemMark(in r: NSRect, bubble: NSColor = .white) {
 }
 
 let bubbleSymbols: [(String, String)] = [
-    ("Два облачка", "bubble.left.and.bubble.right.fill"), ("Облачко", "bubble.left.fill"),
-    ("Облачко с точками", "ellipsis.message.fill"), ("Конверт", "envelope.fill"),
-    ("Самолётик", "paperplane.fill"), ("Телефон", "phone.fill"), ("Звезда", "star.fill"),
-    ("Сердце", "heart.fill"), ("Молния", "bolt.fill"), ("Колокольчик", "bell.fill"),
-    ("Человечки", "person.2.fill"), ("Сетка", "square.grid.2x2.fill"),
-    ("Знак te'm", "tem.logo"),
+    (Lz("Два облачка"), "bubble.left.and.bubble.right.fill"), (Lz("Облачко"), "bubble.left.fill"),
+    (Lz("Облачко с точками"), "ellipsis.message.fill"), (Lz("Конверт"), "envelope.fill"),
+    (Lz("Самолётик"), "paperplane.fill"), (Lz("Телефон"), "phone.fill"), (Lz("Звезда"), "star.fill"),
+    (Lz("Сердце"), "heart.fill"), (Lz("Молния"), "bolt.fill"), (Lz("Колокольчик"), "bell.fill"),
+    (Lz("Человечки"), "person.2.fill"), (Lz("Сетка"), "square.grid.2x2.fill"),
+    (Lz("Знак te'm"), "tem.logo"),
 ]
 
 func iconsDir() -> URL {
@@ -673,7 +879,7 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         webView.callAsyncJavaScript(inboxSendJS, arguments: ["name": chat, "text": text], in: nil, in: .page) { r in
             switch r {
             case .success(let v): done(v as? String ?? "ok")
-            case .failure(let e): done("Ошибка страницы: " + e.localizedDescription)
+            case .failure(let e): done(Lz("Ошибка страницы: ") + e.localizedDescription)
             }
         }
     }
@@ -916,7 +1122,7 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         a.messageText = service.name
         a.informativeText = message
         a.addButton(withTitle: "OK")
-        a.addButton(withTitle: "Отмена")
+        a.addButton(withTitle: Lz("Отмена"))
         let r = controller?.runAlert(a) ?? a.runModal()
         completionHandler(r == .alertFirstButtonReturn)
     }
@@ -945,7 +1151,7 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     func downloadDidFinish(_ download: WKDownload) {
         guard let u = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
         DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.DownloadFileFinished"), object: u.path)
-        controller?.postSystemNotification(title: "Файл скачан", subtitle: service.name, body: u.lastPathComponent, serviceId: nil)
+        controller?.postSystemNotification(title: Lz("Файл скачан"), subtitle: service.name, body: u.lastPathComponent, serviceId: nil)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -1278,7 +1484,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     var panel: PopupPanel!
     let tabsStack = NSStackView()
     let container = NSView()
-    let emptyLabel = NSTextField(labelWithString: "Нажмите + и добавьте мессенджер")
+    let emptyLabel = NSTextField(labelWithString: Lz("Нажмите + и добавьте мессенджер"))
     var pinButton: NSButton!
     var hotKey: HotKey?
 
@@ -1319,7 +1525,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     func applicationDidFinishLaunching(_ n: Notification) {
         // Отключаем App Nap: иначе macOS замораживает спрятанное приложение и сообщения не приходят
         keepAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                                                          reason: "Получение сообщений в мессенджерах")
+                                                          reason: Lz("Получение сообщений в мессенджерах"))
         startDragWatch()
         if let bid = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: bid).count > 1 {
@@ -1530,7 +1736,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
                            backing: .buffered, defer: false)
         p.titleVisibility = .hidden
         p.titlebarAppearsTransparent = true
-        p.title = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "Мессенджеры"
+        p.title = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? Lz("Мессенджеры")
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             p.standardWindowButton(b)?.isHidden = true
         }
@@ -1552,11 +1758,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         tabsStack.spacing = 2
         tabsStack.setHuggingPriority(.defaultHigh, for: .horizontal)
 
-        let addBtn = iconButton("plus", "Добавить мессенджер", #selector(addButtonClicked(_:)))
-        let reloadBtn = iconButton("arrow.clockwise", "Обновить страницу (⌘R)", #selector(reloadAction))
-        pinButton = iconButton("pin", "Закрепить окно: не прятать при клике мимо", #selector(togglePin))
-        let moreBtn = iconButton("ellipsis.circle", "Меню и настройки", #selector(moreClicked(_:)))
-        let textBtn = iconButton("textformat.size", "Размер текста в мессенджерах", #selector(textSizeClicked(_:)))
+        let addBtn = iconButton("plus", Lz("Добавить мессенджер"), #selector(addButtonClicked(_:)))
+        let reloadBtn = iconButton("arrow.clockwise", Lz("Обновить страницу (⌘R)"), #selector(reloadAction))
+        pinButton = iconButton("pin", Lz("Закрепить окно: не прятать при клике мимо"), #selector(togglePin))
+        let moreBtn = iconButton("ellipsis.circle", Lz("Меню и настройки"), #selector(moreClicked(_:)))
+        let textBtn = iconButton("textformat.size", Lz("Размер текста в мессенджерах"), #selector(textSizeClicked(_:)))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
@@ -1973,10 +2179,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     func removeService(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         let a = NSAlert()
-        a.messageText = "Удалить «\(tabs[i].service.name)»?"
-        a.informativeText = "Вкладка исчезнет, вход в аккаунт на этой вкладке будет сброшен."
-        a.addButton(withTitle: "Удалить")
-        a.addButton(withTitle: "Отмена")
+        a.messageText = LzF("Удалить «{0}»?", tabs[i].service.name)
+        a.informativeText = Lz("Вкладка исчезнет, вход в аккаунт на этой вкладке будет сброшен.")
+        a.addButton(withTitle: Lz("Удалить"))
+        a.addButton(withTitle: Lz("Отмена"))
         guard runAlert(a) == .alertFirstButtonReturn else { return }
         let t = tabs.remove(at: i)
         t.webView.stopLoading()
@@ -1991,12 +2197,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     func renameService(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         let a = NSAlert()
-        a.messageText = "Название вкладки"
+        a.messageText = Lz("Название вкладки")
         let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         f.stringValue = tabs[i].service.name
         a.accessoryView = f
-        a.addButton(withTitle: "Сохранить")
-        a.addButton(withTitle: "Отмена")
+        a.addButton(withTitle: Lz("Сохранить"))
+        a.addButton(withTitle: Lz("Отмена"))
         a.window.initialFirstResponder = f
         guard runAlert(a) == .alertFirstButtonReturn else { return }
         let n = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2033,14 +2239,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     func logoutService(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         let a = NSAlert()
-        a.messageText = "Выйти из аккаунта на вкладке «\(tabs[i].service.name)»?"
+        a.messageText = LzF("Выйти из аккаунта на вкладке «{0}»?", tabs[i].service.name)
         if #available(macOS 14.0, *) {
-            a.informativeText = "Данные входа этой вкладки будут удалены. Другие вкладки не затронуты."
+            a.informativeText = Lz("Данные входа этой вкладки будут удалены. Другие вкладки не затронуты.")
         } else {
-            a.informativeText = "На macOS 13 все вкладки делят одно хранилище, поэтому выход затронет все сайты."
+            a.informativeText = Lz("На macOS 13 все вкладки делят одно хранилище, поэтому выход затронет все сайты.")
         }
-        a.addButton(withTitle: "Выйти")
-        a.addButton(withTitle: "Отмена")
+        a.addButton(withTitle: Lz("Выйти"))
+        a.addButton(withTitle: Lz("Отмена"))
         guard runAlert(a) == .alertFirstButtonReturn else { return }
         let t = tabs[i]
         t.logout { t.loadHome() }
@@ -2359,18 +2565,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     func addCustom() {
         let a = NSAlert()
-        a.messageText = "Свой сайт"
-        a.informativeText = "Любой веб-мессенджер или сервис. Укажите название и адрес."
+        a.messageText = Lz("Свой сайт")
+        a.informativeText = Lz("Любой веб-мессенджер или сервис. Укажите название и адрес.")
         let v = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 56))
         let nameF = NSTextField(frame: NSRect(x: 0, y: 32, width: 300, height: 24))
-        nameF.placeholderString = "Название, например MAX"
+        nameF.placeholderString = Lz("Название, например MAX")
         let urlF = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        urlF.placeholderString = "Адрес, например web.max.ru"
+        urlF.placeholderString = Lz("Адрес, например web.max.ru")
         v.addSubview(nameF)
         v.addSubview(urlF)
         a.accessoryView = v
-        a.addButton(withTitle: "Добавить")
-        a.addButton(withTitle: "Отмена")
+        a.addButton(withTitle: Lz("Добавить"))
+        a.addButton(withTitle: Lz("Отмена"))
         a.window.initialFirstResponder = nameF
         guard runAlert(a) == .alertFirstButtonReturn else { return }
         var u = urlF.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2395,12 +2601,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             m.addItem(it)
         }
         m.addItem(.separator())
-        let c = NSMenuItem(title: "Свой сайт…", action: #selector(addCustomAction), keyEquivalent: "")
+        let c = NSMenuItem(title: Lz("Свой сайт…"), action: #selector(addCustomAction), keyEquivalent: "")
         c.target = self
         m.addItem(c)
         if #available(macOS 14.0, *) {
             m.addItem(.separator())
-            let hint = NSMenuItem(title: "Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт", action: nil, keyEquivalent: "")
+            let hint = NSMenuItem(title: Lz("Один мессенджер можно добавить несколько раз: у каждой вкладки свой аккаунт"), action: nil, keyEquivalent: "")
             hint.isEnabled = false
             m.addItem(hint)
         }
@@ -2415,18 +2621,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             it.target = self
             m.addItem(it)
         }
-        item("Обновить", #selector(reloadTabAction(_:)))
-        item("Открыть главную страницу", #selector(homeTabAction(_:)))
-        item("Переименовать…", #selector(renameTabAction(_:)))
-        let iconItem = NSMenuItem(title: "Иконка", action: nil, keyEquivalent: "")
+        item(Lz("Обновить"), #selector(reloadTabAction(_:)))
+        item(Lz("Открыть главную страницу"), #selector(homeTabAction(_:)))
+        item(Lz("Переименовать…"), #selector(renameTabAction(_:)))
+        let iconItem = NSMenuItem(title: Lz("Иконка"), action: nil, keyEquivalent: "")
         iconItem.submenu = iconMenu(i)
         m.addItem(iconItem)
         m.addItem(.separator())
-        if i > 0 { item("Сдвинуть влево", #selector(moveLeftAction(_:))) }
-        if i < tabs.count - 1 { item("Сдвинуть вправо", #selector(moveRightAction(_:))) }
+        if i > 0 { item(Lz("Сдвинуть влево"), #selector(moveLeftAction(_:))) }
+        if i < tabs.count - 1 { item(Lz("Сдвинуть вправо"), #selector(moveRightAction(_:))) }
         m.addItem(.separator())
-        item("Выйти из аккаунта…", #selector(logoutTabAction(_:)))
-        item("Удалить вкладку…", #selector(removeTabAction(_:)))
+        item(Lz("Выйти из аккаунта…"), #selector(logoutTabAction(_:)))
+        item(Lz("Удалить вкладку…"), #selector(removeTabAction(_:)))
         return m
     }
 
@@ -2446,9 +2652,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             it.representedObject = p
             menu.addItem(it)
         }
-        opt("Оригинальная", nil, ["style": ""], on: style.isEmpty && sv.markColor == nil, in: m)
+        opt(Lz("Оригинальная"), nil, ["style": ""], on: style.isEmpty && sv.markColor == nil, in: m)
 
-        let markItem = NSMenuItem(title: "Оригинальная с цветной меткой", action: nil, keyEquivalent: "")
+        let markItem = NSMenuItem(title: Lz("Оригинальная с цветной меткой"), action: nil, keyEquivalent: "")
         let mm = NSMenu()
         for (n, c) in iconColors {
             opt(n, swatch(c), ["style": "", "mark": c], on: style.isEmpty && sv.markColor == c, in: mm)
@@ -2457,10 +2663,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         m.addItem(markItem)
         m.addItem(.separator())
 
-        opt("Буква «\(String(sv.name.prefix(1)).uppercased())»", letterIcon(name: sv.name, color: color, size: 16),
+        opt(LzF("Буква «{0}»", String(sv.name.prefix(1)).uppercased()), letterIcon(name: sv.name, color: color, size: 16),
             ["style": "letter"], on: style == "letter", in: m)
 
-        let symItem = NSMenuItem(title: "Значок", action: nil, keyEquivalent: "")
+        let symItem = NSMenuItem(title: Lz("Значок"), action: nil, keyEquivalent: "")
         let sm = NSMenu()
         for (n, sym) in iconSymbols {
             opt(n, symbolIcon(sym, color: color, size: 16), ["style": "symbol:" + sym], on: style == "symbol:" + sym, in: sm)
@@ -2468,7 +2674,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         symItem.submenu = sm
         m.addItem(symItem)
 
-        let colItem = NSMenuItem(title: "Цвет буквы или значка", action: nil, keyEquivalent: "")
+        let colItem = NSMenuItem(title: Lz("Цвет буквы или значка"), action: nil, keyEquivalent: "")
         let cm = NSMenu()
         for (n, c) in iconColors {
             opt(n, swatch(c), ["color": c], on: color == c, in: cm)
@@ -2476,7 +2682,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         colItem.submenu = cm
         m.addItem(colItem)
         m.addItem(.separator())
-        opt("Своя картинка…", nil, ["file": "1"], on: style == "file", in: m)
+        opt(Lz("Своя картинка…"), nil, ["file": "1"], on: style == "file", in: m)
         return m
     }
 
@@ -2488,7 +2694,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             let op = NSOpenPanel()
             op.allowedContentTypes = [.image]
             op.allowsMultipleSelection = false
-            op.message = "Выберите картинку для иконки вкладки «\(t.service.name)»"
+            op.message = LzF("Выберите картинку для иконки вкладки «{0}»", t.service.name)
             suppressAutoHide += 1
             NSApp.activate(ignoringOtherApps: true)
             let r = op.runModal()
@@ -2536,7 +2742,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let ti = d.object(forKey: "bubbleTheme") == nil ? defaultThemeIndex : d.integer(forKey: "bubbleTheme")
         let sym = d.string(forKey: "bubbleSymbol") ?? defaultSymbol
 
-        let colorItem = NSMenuItem(title: "Цвет", action: nil, keyEquivalent: "")
+        let colorItem = NSMenuItem(title: Lz("Цвет"), action: nil, keyEquivalent: "")
         let cm = NSMenu()
         for (i, th) in bubbleThemes.enumerated() {
             let it = NSMenuItem(title: th.name, action: #selector(bubbleThemeAction(_:)), keyEquivalent: "")
@@ -2552,7 +2758,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         colorItem.submenu = cm
         m.addItem(colorItem)
 
-        let symItem = NSMenuItem(title: "Значок", action: nil, keyEquivalent: "")
+        let symItem = NSMenuItem(title: Lz("Значок"), action: nil, keyEquivalent: "")
         let sm = NSMenu()
         for (i, (n, s)) in bubbleSymbols.enumerated() {
             let it = NSMenuItem(title: n, action: #selector(bubbleSymbolAction(_:)), keyEquivalent: "")
@@ -2567,11 +2773,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         symItem.submenu = sm
         m.addItem(symItem)
         m.addItem(.separator())
-        let f = NSMenuItem(title: "Своя картинка…", action: #selector(bubbleFileAction), keyEquivalent: "")
+        let f = NSMenuItem(title: Lz("Своя картинка…"), action: #selector(bubbleFileAction), keyEquivalent: "")
         f.target = self
         f.state = custom ? .on : .off
         m.addItem(f)
-        let r = NSMenuItem(title: "Вернуть как было", action: #selector(bubbleResetAction), keyEquivalent: "")
+        let r = NSMenuItem(title: Lz("Вернуть как было"), action: #selector(bubbleResetAction), keyEquivalent: "")
         r.target = self
         m.addItem(r)
         return m
@@ -2594,7 +2800,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let op = NSOpenPanel()
         op.allowedContentTypes = [.image]
         op.allowsMultipleSelection = false
-        op.message = "Выберите картинку для плавающей кнопки"
+        op.message = Lz("Выберите картинку для плавающей кнопки")
         suppressAutoHide += 1
         NSApp.activate(ignoringOtherApps: true)
         let r = op.runModal()
@@ -2613,7 +2819,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
 
     func buildMenu() -> NSMenu {
         let m = NSMenu()
-        let open = NSMenuItem(title: panel.isVisible ? "Спрятать окно  ⌃⌥M" : "Открыть окно  ⌃⌥M", action: #selector(togglePanelAction), keyEquivalent: "")
+        let open = NSMenuItem(title: panel.isVisible ? Lz("Спрятать окно  ⌃⌥M") : Lz("Открыть окно  ⌃⌥M"), action: #selector(togglePanelAction), keyEquivalent: "")
         open.target = self
         m.addItem(open)
         m.addItem(.separator())
@@ -2626,49 +2832,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             it.image = t.icon(size: 16)
             m.addItem(it)
         }
-        let add = NSMenuItem(title: "Добавить мессенджер", action: nil, keyEquivalent: "")
+        let add = NSMenuItem(title: Lz("Добавить мессенджер"), action: nil, keyEquivalent: "")
         add.submenu = addMenu()
         m.addItem(add)
         m.addItem(.separator())
 
-        let inboxItem = NSMenuItem(title: inbox.enabled ? "TEM: \(inbox.status)" : "Подключить к TEM…", action: #selector(inboxSetup), keyEquivalent: "")
+        let inboxItem = NSMenuItem(title: inbox.enabled ? "TEM: \(inbox.status)" : Lz("Подключить к TEM…"), action: #selector(inboxSetup), keyEquivalent: "")
         inboxItem.target = self
         inboxItem.state = inbox.enabled && inbox.online ? .on : .off
         m.addItem(inboxItem)
         m.addItem(.separator())
 
-        let notif = NSMenuItem(title: "Уведомления", action: #selector(toggleNotifications), keyEquivalent: "")
+        let notif = NSMenuItem(title: Lz("Уведомления"), action: #selector(toggleNotifications), keyEquivalent: "")
         notif.target = self
         notif.state = notificationsOn ? .on : .off
         m.addItem(notif)
 
-        let genieItem = NSMenuItem(title: "Анимация «джинн» при открытии", action: #selector(toggleGenie), keyEquivalent: "")
+        let genieItem = NSMenuItem(title: Lz("Анимация «джинн» при открытии"), action: #selector(toggleGenie), keyEquivalent: "")
         genieItem.target = self
         genieItem.state = genieOn ? .on : .off
         m.addItem(genieItem)
 
-        let peekItem = NSMenuItem(title: "Показывать, кому пришло сообщение", action: #selector(togglePeek), keyEquivalent: "")
+        let peekItem = NSMenuItem(title: Lz("Показывать, кому пришло сообщение"), action: #selector(togglePeek), keyEquivalent: "")
         peekItem.target = self
         peekItem.state = peekOn ? .on : .off
         m.addItem(peekItem)
 
-        let login = NSMenuItem(title: "Запускать при входе в систему", action: #selector(toggleLogin), keyEquivalent: "")
+        let login = NSMenuItem(title: Lz("Запускать при входе в систему"), action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         m.addItem(login)
 
-        let show = NSMenuItem(title: "Показывать плавающую кнопку", action: #selector(toggleBubble), keyEquivalent: "")
+        let show = NSMenuItem(title: Lz("Показывать плавающую кнопку"), action: #selector(toggleBubble), keyEquivalent: "")
         show.target = self
         show.state = showBubble ? .on : .off
         m.addItem(show)
 
-        let textItem = NSMenuItem(title: "Размер текста в мессенджерах", action: nil, keyEquivalent: "")
+        let textItem = NSMenuItem(title: Lz("Размер текста в мессенджерах"), action: nil, keyEquivalent: "")
         textItem.submenu = textSizeMenu()
         m.addItem(textItem)
 
-        let hideItem = NSMenuItem(title: "Прятать кнопку", action: nil, keyEquivalent: "")
+        let hideItem = NSMenuItem(title: Lz("Прятать кнопку"), action: nil, keyEquivalent: "")
         let hm = NSMenu()
-        for (i, t) in ["Не прятать", "В угол экрана", "За край экрана"].enumerated() {
+        for (i, t) in [Lz("Не прятать"), Lz("В угол экрана"), Lz("За край экрана")].enumerated() {
             let it = NSMenuItem(title: t, action: #selector(hideModeAction(_:)), keyEquivalent: "")
             it.target = self
             it.tag = i
@@ -2678,13 +2884,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         hideItem.submenu = hm
         m.addItem(hideItem)
 
-        let lookItem = NSMenuItem(title: "Вид кнопки", action: nil, keyEquivalent: "")
+        let lookItem = NSMenuItem(title: Lz("Вид кнопки"), action: nil, keyEquivalent: "")
         lookItem.submenu = bubbleLookMenu()
         m.addItem(lookItem)
 
-        let sizeItem = NSMenuItem(title: "Размер кнопки", action: nil, keyEquivalent: "")
+        let sizeItem = NSMenuItem(title: Lz("Размер кнопки"), action: nil, keyEquivalent: "")
         let sm = NSMenu()
-        for (title, s) in [("Маленькая", 48), ("Средняя", 64), ("Большая", 80)] {
+        for (title, s) in [(Lz("Маленькая"), 48), (Lz("Средняя"), 64), (Lz("Большая"), 80)] {
             let it = NSMenuItem(title: title, action: #selector(sizeAction(_:)), keyEquivalent: "")
             it.tag = s
             it.target = self
@@ -2700,12 +2906,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             it.target = self
             m.addItem(it)
         }
-        link("Реклама: Агентство Добрых Дел - dobroe.agency", #selector(openAd))
-        link("Сказать спасибо в Telegram", #selector(openThanks))
-        link("Поддержать на Boosty", #selector(openBoosty))
-        link("Разработано produmano.kg", #selector(openDev))
+        link(Lz("Реклама: Агентство Добрых Дел - dobroe.agency"), #selector(openAd))
+        link(Lz("Сказать спасибо в Telegram"), #selector(openThanks))
+        link(Lz("Поддержать на Boosty"), #selector(openBoosty))
+        link(Lz("Разработано produmano.kg"), #selector(openDev))
+        let langItem = NSMenuItem(title: Lz("Язык") + " / Language", action: nil, keyEquivalent: "")
+        let langMenu = NSMenu()
+        for (code, name) in [("", Lz("Как в системе")), ("ru", "Русский"), ("en", "English"), ("ky", "Кыргызча")] {
+            let it = NSMenuItem(title: name, action: #selector(langAction(_:)), keyEquivalent: "")
+            it.target = self
+            it.representedObject = code
+            it.state = Tr.choice == code ? .on : .off
+            langMenu.addItem(it)
+        }
+        langItem.submenu = langMenu
+        m.addItem(langItem)
         m.addItem(.separator())
-        let q = NSMenuItem(title: "Выйти из программы", action: #selector(quitAction), keyEquivalent: "")
+        let q = NSMenuItem(title: Lz("Выйти из программы"), action: #selector(quitAction), keyEquivalent: "")
         q.target = self
         m.addItem(q)
         return m
@@ -2717,40 +2934,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
-        let hide = NSMenuItem(title: "Спрятать окно", action: #selector(hidePanelAction), keyEquivalent: "w")
+        let hide = NSMenuItem(title: Lz("Спрятать окно"), action: #selector(hidePanelAction), keyEquivalent: "w")
         hide.target = self
         appMenu.addItem(hide)
-        let q = NSMenuItem(title: "Выйти", action: #selector(quitAction), keyEquivalent: "q")
+        let q = NSMenuItem(title: Lz("Выйти"), action: #selector(quitAction), keyEquivalent: "q")
         q.target = self
         appMenu.addItem(q)
         appItem.submenu = appMenu
 
         let editItem = NSMenuItem()
         main.addItem(editItem)
-        let edit = NSMenu(title: "Правка")
-        edit.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: Lz("Правка"))
+        edit.addItem(withTitle: Lz("Отменить"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: Lz("Повторить"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Копировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Выделить всё", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: Lz("Вырезать"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: Lz("Копировать"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: Lz("Вставить"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: Lz("Выделить всё"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
 
         let viewItem = NSMenuItem()
         main.addItem(viewItem)
-        let view = NSMenu(title: "Вид")
+        let view = NSMenu(title: Lz("Вид"))
         func add(_ title: String, _ sel: Selector, _ key: String, tag: Int = 0) {
             let it = NSMenuItem(title: title, action: sel, keyEquivalent: key)
             it.target = self
             it.tag = tag
             view.addItem(it)
         }
-        add("Обновить", #selector(reloadAction), "r")
-        add("Крупнее текст", #selector(zoomInAction), "=")
-        add("Мельче текст", #selector(zoomOutAction), "-")
-        add("Обычный текст", #selector(zoomResetAction), "0")
-        for n in 1...9 { add("Вкладка \(n)", #selector(selectByKeyAction(_:)), "\(n)", tag: n - 1) }
+        add(Lz("Обновить"), #selector(reloadAction), "r")
+        add(Lz("Крупнее текст"), #selector(zoomInAction), "=")
+        add(Lz("Мельче текст"), #selector(zoomOutAction), "-")
+        add(Lz("Обычный текст"), #selector(zoomResetAction), "0")
+        for n in 1...9 { add(LzF("Вкладка {0}", "\(n)"), #selector(selectByKeyAction(_:)), "\(n)", tag: n - 1) }
         viewItem.submenu = view
 
         NSApp.mainMenu = main
@@ -2773,8 +2990,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     }
 
     static let textSizes: [(String, Double)] = [
-        ("Очень мелкий", 0.75), ("Мелкий", 0.85), ("Обычный", 1.0), ("Средний", 1.15),
-        ("Крупный", 1.3), ("Очень крупный", 1.5), ("Огромный", 1.75),
+        (Lz("Очень мелкий"), 0.75), (Lz("Мелкий"), 0.85), (Lz("Обычный"), 1.0), (Lz("Средний"), 1.15),
+        (Lz("Крупный"), 1.3), (Lz("Очень крупный"), 1.5), (Lz("Огромный"), 1.75),
     ]
 
     func textSizeMenu() -> NSMenu {
@@ -2787,7 +3004,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             m.addItem(it)
         }
         m.addItem(.separator())
-        let hint = NSMenuItem(title: "Быстро: ⌘+ и ⌘-", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: Lz("Быстро: ⌘+ и ⌘-"), action: nil, keyEquivalent: "")
         hint.isEnabled = false
         m.addItem(hint)
         return m
@@ -2838,19 +3055,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "TEM"
-        a.informativeText = "Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\n\nСейчас: \(inbox.status)"
+        a.informativeText = LzF("Сообщения из мессенджеров будут попадать в общее окно te'm, а ответы оттуда уйдут через это приложение. Адрес и ключ есть на tem.kg: Настройки → Подключить мессенджеры.\n\nСейчас: {0}", inbox.status)
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 58))
         let srv = NSTextField(frame: NSRect(x: 0, y: 32, width: 340, height: 24))
-        srv.placeholderString = "Адрес, например https://tem.kg/"
+        srv.placeholderString = Lz("Адрес, например https://tem.kg/")
         srv.stringValue = inbox.server.isEmpty ? "https://tem.kg/" : inbox.server
         let key = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
-        key.placeholderString = "Ключ подключения"
+        key.placeholderString = Lz("Ключ подключения")
         key.stringValue = inbox.token
         box.addSubview(srv); box.addSubview(key)
         a.accessoryView = box
-        a.addButton(withTitle: "Подключить")
-        a.addButton(withTitle: "Отмена")
-        if inbox.enabled { a.addButton(withTitle: "Отключить") }
+        a.addButton(withTitle: Lz("Подключить"))
+        a.addButton(withTitle: Lz("Отмена"))
+        if inbox.enabled { a.addButton(withTitle: Lz("Отключить")) }
         a.window.initialFirstResponder = srv
         let r = a.runModal()
         if r == .alertFirstButtonReturn {
@@ -2859,8 +3076,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             inbox.start()
             inbox.hello { [weak self] e in
                 let b = NSAlert()
-                b.messageText = e == nil ? "Подключено к TEM" : "Не получилось подключиться"
-                b.informativeText = e ?? "Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым."
+                b.messageText = e == nil ? Lz("Подключено к TEM") : Lz("Не получилось подключиться")
+                b.informativeText = e ?? Lz("Новые сообщения из мессенджеров появятся в te'm на tem.kg. Оставьте приложение включённым.")
                 b.runModal()
                 _ = self
             }
@@ -2880,7 +3097,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
             }
         } catch {
             let a = NSAlert()
-            a.messageText = "Не получилось изменить автозапуск"
+            a.messageText = Lz("Не получилось изменить автозапуск")
             a.informativeText = error.localizedDescription
             _ = runAlert(a)
         }
@@ -2893,8 +3110,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         } else {
             bubbleWindow.orderOut(nil)
             let a = NSAlert()
-            a.messageText = "Кнопка спрятана"
-            a.informativeText = "Открывайте мессенджеры сочетанием ⌃⌥M (Control + Option + M). Вернуть кнопку можно в меню «…» в окне."
+            a.messageText = Lz("Кнопка спрятана")
+            a.informativeText = Lz("Открывайте мессенджеры сочетанием ⌃⌥M (Control + Option + M). Вернуть кнопку можно в меню «…» в окне.")
             _ = runAlert(a)
         }
     }
@@ -2905,6 +3122,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
     @objc func openBoosty() { openLink(boostyURL) }
     @objc func openDev() { openLink(devURL) }
     @objc func quitAction() { NSApp.terminate(nil) }
+    @objc func langAction(_ sender: NSMenuItem) {
+        let code = sender.representedObject as? String ?? ""
+        if code == Tr.choice { return }
+        Tr.choice = code
+        let a = NSAlert()
+        a.messageText = Lz("Язык изменится после перезапуска приложения.")
+        a.runModal()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; open \"" + Bundle.main.bundlePath + "\""]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
 }
 
 // MARK: - Точка входа
