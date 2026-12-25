@@ -403,6 +403,80 @@ if (left && left === norm(text)) {
   if (norm(c.value !== undefined ? c.value : c.textContent) === norm(text)) return 'Мессенджер не отправил сообщение';
 }
 return 'ok';";
+        // Фото и голосовые из открытого чата: открываем чат, забираем файлы, закрываем чат
+        public static readonly string InboxMediaJs = InboxSendJs.Split("let c = null;")[0]
+            .Replace("if (!headerOk()) {", "const wasOpen = headerOk();\nif (!wasOpen) {") + MediaPartJs;
+        const string MediaPartJs = @"
+await sleep(1500);
+const W = host.indexOf('whatsapp') >= 0, TG = host.indexOf('telegram') >= 0;
+if (!W && !TG) return '[]';
+const want = Math.max(1, Math.min(4, parseInt(count, 10) || 1));
+const pane = (W ? document.querySelector('#main') : document.querySelector('.bubbles, .MessageList, #column-center')) || document.body;
+const inSel = W ? '.message-in' : '.bubble.is-in, .Message:not(.own)';
+const big = e => { const r = e.getBoundingClientRect(); return r.width >= 90 && r.height >= 60; };
+const keyOf = m => { const k = m.closest('[data-id], [data-mid], [id^=message]') || m.querySelector('[data-id], [data-mid]'); return k ? (k.getAttribute('data-id') || k.getAttribute('data-mid') || k.id || '') : ''; };
+const okType = t => t === 'image/jpeg' || t === 'image/png' || t === 'image/webp';
+function asData(b) { return new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result || '')); f.onerror = () => res(''); f.readAsDataURL(b); }); }
+function pickImg(m) {
+  return Array.from(m.querySelectorAll('img')).find(i => vis(i) && big(i) && i.complete && i.naturalWidth >= 60 &&
+    (i.currentSrc || i.src || '').indexOf('emoji') < 0 && (i.className + '').indexOf('emoji') < 0 && (i.className + '').indexOf('avatar') < 0);
+}
+async function photo(m) {
+  let img = pickImg(m);
+  // превью ещё размытое: даём мессенджеру догрузить фото
+  for (let i = 0; i < 6 && img && (img.currentSrc || img.src || '').indexOf('data:') === 0; i++) { await sleep(500); img = pickImg(m) || img; }
+  if (!img) return '';
+  let bmp = null;
+  try {
+    const r = await fetch(img.currentSrc || img.src); const b = await r.blob();
+    if (b.size > 300 && b.size < 1500000 && okType(b.type)) return await asData(b);
+    bmp = await createImageBitmap(b);
+  } catch (e) { bmp = null; }
+  const w = bmp ? bmp.width : img.naturalWidth, h = bmp ? bmp.height : img.naturalHeight;
+  if (!w || !h) return '';
+  const k = Math.min(1, 1600 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  try { c.getContext('2d').drawImage(bmp || img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); } catch (e) { return ''; }
+}
+async function voice(m) {
+  const a = m.querySelector('audio');
+  let src = a ? (a.currentSrc || a.src || '') : '';
+  if (!src) {
+    const btn = m.querySelector('[data-icon*=audio-play], [data-icon*=ptt-play], [data-icon=play], button[aria-label*=lay i], button[aria-label*=оспроизв i], .audio-toggle, .audio .toggle, .Audio .Button, .voice button, button.play');
+    if (!btn) return '';
+    // ловим адрес файла в момент запуска плеера и не даём ему играть вслух
+    const P = HTMLMediaElement.prototype, op = P.play; let got = '', el = null;
+    P.play = function () { el = this; got = this.currentSrc || this.src || got; try { this.muted = true; } catch (e) {} return Promise.resolve(); };
+    try { fire(btn.closest('button, [role=button]') || btn); for (let i = 0; i < 30 && !got; i++) await sleep(300); } finally { P.play = op; }
+    if (el) { try { el.dispatchEvent(new Event('pause')); el.muted = false; } catch (e) {} }
+    src = got;
+  }
+  if (!src || (src.indexOf('blob:') !== 0 && src.indexOf('https:') !== 0 && src.indexOf('data:') !== 0)) return '';
+  try { const r = await fetch(src); const b = await r.blob(); if (b.size > 6000000 || b.size < 200) return ''; return await asData(b); } catch (e) { return ''; }
+}
+const msgs = Array.from(pane.querySelectorAll(inSel)).filter(vis).slice(-12).reverse();
+const out = [];
+for (const m of msgs) {
+  if (out.length >= want) break;
+  const isVoice = !!m.querySelector('audio, [data-icon*=audio-play], [data-icon*=ptt], .audio, .Audio, .voice, [class*=voice]');
+  let d = '', kind = '';
+  if (isVoice) { d = await voice(m); kind = 'voice'; }
+  else if (pickImg(m)) { d = await photo(m); kind = 'photo'; }
+  if (d) out.push({kind: kind, data: d, key: keyOf(m) || String(d.length)});
+}
+// закрываем чат, если открывали его сами
+if (!wasOpen) for (const t of ['keydown', 'keyup'])
+  (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(t, {key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true}));
+return JSON.stringify(out.reverse());";
+
+        public static bool IsMedia(string t)
+        {
+            var s = t.ToLowerInvariant();
+            return System.Text.RegularExpressions.Regex.IsMatch(s, @"^(📷|🖼|📸)?\s*(photo|фото|фотография|сүрөт|image|изображение|картинка)\s*$")
+                || System.Text.RegularExpressions.Regex.IsMatch(s, @"(🎤|🎙|voice message|voice note|голосовое сообщение|аудиосообщение|үн билдирүү)")
+                || System.Text.RegularExpressions.Regex.IsMatch(s, @"^(🎤|🎙)?\s*\d{1,2}:\d{2}$");
+        }
+
 
         public const string FocusInputJs = @"
 (function(){
@@ -873,6 +947,23 @@ return 'drop';
             try { await c.ExecuteScriptAsync(js); } catch (Exception ex) { sendWaits.Remove(id); return Tr.L("Ошибка страницы: ") + ex.Message; }
             var done = await Task.WhenAny(tcs.Task, Task.Delay(30000));
             if (done != tcs.Task) { sendWaits.Remove(id); return Tr.L("Мессенджер не ответил"); }
+            return tcs.Task.Result;
+        }
+
+        // Забрать последние фото и голосовые из чата для «TEM»
+        public async Task<string> FetchMediaAsync(string chat, int count)
+        {
+            var c = Web.CoreWebView2;
+            if (c == null) return "";
+            var id = Guid.NewGuid().ToString("N");
+            var tcs = new TaskCompletionSource<string>();
+            sendWaits[id] = tcs;
+            var js = "(async function(name, count){" + K.InboxMediaJs + "\n})(" + JsonSerializer.Serialize(chat) + ", " + count + ")" +
+                ".then(function(r){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:String(r)}); })" +
+                ".catch(function(e){ window.chrome.webview.postMessage({type:'inboxResult', id:'" + id + "', r:'Ошибка страницы: ' + e}); });";
+            try { await c.ExecuteScriptAsync(js); } catch { sendWaits.Remove(id); return ""; }
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(60000));
+            if (done != tcs.Task) { sendWaits.Remove(id); return ""; }
             return tcs.Task.Result;
         }
 
@@ -1868,6 +1959,13 @@ return 'drop';
             title = title.Trim(); body = body.Trim();
             if (title == "" || body == "") return;
             pending.Add(new() { ["channel"] = Channel(t), ["chat"] = title, ["text"] = body });
+            var kind = Kind(t.S.Url);
+            if ((kind == "whatsapp" || kind == "telegram") && K.IsMedia(body))
+            {
+                var i = mediaQ.FindIndex(q => q.tab == t.S.Id && q.chat == title);
+                if (i >= 0) mediaQ[i] = (mediaQ[i].tab, mediaQ[i].chat, Math.Min(4, mediaQ[i].count + 1));
+                else if (mediaQ.Count < 30) mediaQ.Add((t.S.Id, title, 1));
+            }
             if (pending.Count > 300) pending.RemoveRange(0, pending.Count - 300);
             _ = Flush();
         }
@@ -1944,12 +2042,39 @@ return 'drop';
             catch { return null; }
         }
 
+        readonly List<(string tab, string chat, int count)> mediaQ = new();
+        bool mediaBusy;
+        public Func<ServiceTab?>? Watching;
+
+        // Забираем фото и голосовые из чата по очереди, по одному чату за раз
+        async Task NextMedia()
+        {
+            if (mediaBusy || busy || mediaQ.Count == 0) return;
+            var j = mediaQ[0];
+            var tab = tabs().FirstOrDefault(t => t.S.Id == j.tab);
+            if (tab == null) { mediaQ.RemoveAt(0); return; }
+            if (Watching?.Invoke() == tab) return;  // человек сейчас смотрит эту вкладку
+            mediaQ.RemoveAt(0);
+            mediaBusy = true;
+            try
+            {
+                var r = await tab.FetchMediaAsync(j.chat, j.count);
+                if (!r.StartsWith("[")) return;
+                var list = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(r) ?? new();
+                if (list.Count == 0) return;
+                await Call("bridge_media", new Dictionary<string, object> { ["channel"] = Channel(tab), ["chat"] = j.chat, ["items"] = list });
+            }
+            catch { }
+            finally { mediaBusy = false; }
+        }
+
         async Task Tick()
         {
             tickN++;
             if (tickN % 15 == 3) _ = ScanAvatars();
             _ = Flush();
-            if (busy) return;
+            if (tickN % 2 == 1) _ = NextMedia();
+            if (busy || mediaBusy) return;
             busy = true;
             try
             {
@@ -2032,6 +2157,7 @@ return 'drop';
             foreach (var s in St.Services) await AddTabAsync(s, false);
             RebuildTabs();
             inbox = new InboxBridge(() => tabs);
+            inbox.Watching = () => panel.Visible ? Current : null;
             inbox.Start();
             var idx = tabs.FindIndex(t => t.S.Id == St.SelectedId);
             Select(idx < 0 ? 0 : idx, false);
