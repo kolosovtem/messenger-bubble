@@ -2665,7 +2665,9 @@ return 'drop';
             if (!St.PeekAnimation || !St.ShowBubble || !bubble.Visible) return;
             if (panel.Visible && Form.ActiveForm == panel && Current == t) return;
             if (!pendingPeeks.Contains(t.S.Id)) pendingPeeks.Add(t.S.Id);
-            // Окно открыто или кнопка спрятана: иконка появится позже
+            // Кнопка спрятана: выезжает с иконкой и через несколько секунд прячется снова
+            if (tucked && !panel.Visible && !genieRunning) { Untuck(true); ScheduleTuck(8000); return; }
+            // Окно открыто: иконка появится позже
             if (panel.Visible || genieRunning || tucked) return;
             if (peeks.TryGetValue(t.S.Id, out var existing))
             {
