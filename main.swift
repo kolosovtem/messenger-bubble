@@ -498,6 +498,79 @@ let inboxAvatarJS = """
 })()
 """
 
+// Фото и голосовые из открытого чата: открываем чат, забираем файлы, закрываем чат
+let inboxMediaJS = (inboxSendJS.components(separatedBy: "let c = null;").first ?? "")
+    .replacingOccurrences(of: "if (!headerOk()) {", with: "const wasOpen = headerOk();\nif (!wasOpen) {") + """
+await sleep(1500);
+const W = host.indexOf('whatsapp') >= 0, TG = host.indexOf('telegram') >= 0;
+if (!W && !TG) return '[]';
+const want = Math.max(1, Math.min(4, parseInt(count, 10) || 1));
+const pane = (W ? document.querySelector('#main') : document.querySelector('.bubbles, .MessageList, #column-center')) || document.body;
+const inSel = W ? '.message-in' : '.bubble.is-in, .Message:not(.own)';
+const big = e => { const r = e.getBoundingClientRect(); return r.width >= 90 && r.height >= 60; };
+const keyOf = m => { const k = m.closest('[data-id], [data-mid], [id^=message]') || m.querySelector('[data-id], [data-mid]'); return k ? (k.getAttribute('data-id') || k.getAttribute('data-mid') || k.id || '') : ''; };
+const okType = t => t === 'image/jpeg' || t === 'image/png' || t === 'image/webp';
+function asData(b) { return new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result || '')); f.onerror = () => res(''); f.readAsDataURL(b); }); }
+function pickImg(m) {
+  return Array.from(m.querySelectorAll('img')).find(i => vis(i) && big(i) && i.complete && i.naturalWidth >= 60 &&
+    (i.currentSrc || i.src || '').indexOf('emoji') < 0 && (i.className + '').indexOf('emoji') < 0 && (i.className + '').indexOf('avatar') < 0);
+}
+async function photo(m) {
+  let img = pickImg(m);
+  // превью ещё размытое: даём мессенджеру догрузить фото
+  for (let i = 0; i < 6 && img && (img.currentSrc || img.src || '').indexOf('data:') === 0; i++) { await sleep(500); img = pickImg(m) || img; }
+  if (!img) return '';
+  let bmp = null;
+  try {
+    const r = await fetch(img.currentSrc || img.src); const b = await r.blob();
+    if (b.size > 300 && b.size < 1500000 && okType(b.type)) return await asData(b);
+    bmp = await createImageBitmap(b);
+  } catch (e) { bmp = null; }
+  const w = bmp ? bmp.width : img.naturalWidth, h = bmp ? bmp.height : img.naturalHeight;
+  if (!w || !h) return '';
+  const k = Math.min(1, 1600 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  try { c.getContext('2d').drawImage(bmp || img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); } catch (e) { return ''; }
+}
+async function voice(m) {
+  const a = m.querySelector('audio');
+  let src = a ? (a.currentSrc || a.src || '') : '';
+  if (!src) {
+    const btn = m.querySelector('[data-icon*=audio-play], [data-icon*=ptt-play], [data-icon=play], button[aria-label*=lay i], button[aria-label*=оспроизв i], .audio-toggle, .audio .toggle, .Audio .Button, .voice button, button.play');
+    if (!btn) return '';
+    // ловим адрес файла в момент запуска плеера и не даём ему играть вслух
+    const P = HTMLMediaElement.prototype, op = P.play; let got = '', el = null;
+    P.play = function () { el = this; got = this.currentSrc || this.src || got; try { this.muted = true; } catch (e) {} return Promise.resolve(); };
+    try { fire(btn.closest('button, [role=button]') || btn); for (let i = 0; i < 30 && !got; i++) await sleep(300); } finally { P.play = op; }
+    if (el) { try { el.dispatchEvent(new Event('pause')); el.muted = false; } catch (e) {} }
+    src = got;
+  }
+  if (!src || (src.indexOf('blob:') !== 0 && src.indexOf('https:') !== 0 && src.indexOf('data:') !== 0)) return '';
+  try { const r = await fetch(src); const b = await r.blob(); if (b.size > 6000000 || b.size < 200) return ''; return await asData(b); } catch (e) { return ''; }
+}
+const msgs = Array.from(pane.querySelectorAll(inSel)).filter(vis).slice(-12).reverse();
+const out = [];
+for (const m of msgs) {
+  if (out.length >= want) break;
+  const isVoice = !!m.querySelector('audio, [data-icon*=audio-play], [data-icon*=ptt], .audio, .Audio, .voice, [class*=voice]');
+  let d = '', kind = '';
+  if (isVoice) { d = await voice(m); kind = 'voice'; }
+  else if (pickImg(m)) { d = await photo(m); kind = 'photo'; }
+  if (d) out.push({kind: kind, data: d, key: keyOf(m) || String(d.length)});
+}
+// закрываем чат, если открывали его сами
+if (!wasOpen) for (const t of ['keydown', 'keyup'])
+  (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(t, {key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true}));
+return JSON.stringify(out.reverse());
+"""
+
+func inboxIsMedia(_ t: String) -> Bool {
+    let s = t.lowercased()
+    return s.range(of: "^(📷|🖼|📸)?\\s*(photo|фото|фотография|сүрөт|image|изображение|картинка)\\s*$", options: .regularExpression) != nil
+        || s.range(of: "(🎤|🎙|voice message|voice note|голосовое сообщение|аудиосообщение|үн билдирүү)", options: .regularExpression) != nil
+        || s.range(of: "^(🎤|🎙)?\\s*\\d{1,2}:\\d{2}$", options: .regularExpression) != nil
+}
+
 func inboxKind(_ url: String) -> String {
     let h = (URL(string: url)?.host ?? "").lowercased()
     let map: [(String, String)] = [("telegram", "telegram"), ("whatsapp", "whatsapp"), ("instagram", "instagram"), ("max.ru", "max"),
@@ -600,6 +673,11 @@ final class InboxBridge {
         let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !chat.isEmpty, !text.isEmpty else { return }
         pending.append(["channel": channel(tab), "chat": chat, "text": text, "scan": scan ? 1 : 0])
+        let kind = inboxKind(tab.service.url)
+        if (kind == "whatsapp" || kind == "telegram") && inboxIsMedia(text) {
+            if let i = mediaQ.firstIndex(where: { $0.tab == tab.service.id && $0.chat == chat }) { mediaQ[i].count = min(4, mediaQ[i].count + 1) }
+            else if mediaQ.count < 30 { mediaQ.append((tab: tab.service.id, chat: chat, count: 1)) }
+        }
         if pending.count > 300 { pending.removeFirst(pending.count - 300) }
         flush()
     }
@@ -612,6 +690,29 @@ final class InboxBridge {
             guard let self = self else { return }
             self.flushing = false
             if e == nil || (e ?? "").contains("Пустое") { if !self.pending.isEmpty { self.pending.removeFirst() }; self.flush() }
+        }
+    }
+
+    private var mediaQ: [(tab: String, chat: String, count: Int)] = []
+    private var mediaBusy = false
+
+    // Забираем фото и голосовые из чата по очереди, по одному чату за раз
+    private func nextMedia() {
+        guard !mediaBusy, !busy, let j = mediaQ.first else { return }
+        guard let tab = app?.tabs.first(where: { $0.service.id == j.tab }) else { mediaQ.removeFirst(); return }
+        // человек сейчас смотрит эту вкладку: не мешаем, ждём
+        if let a = app, a.panel?.isVisible == true, a.currentTab === tab { return }
+        mediaQ.removeFirst()
+        mediaBusy = true
+        let started = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            if let self = self, self.mediaBusy, Date().timeIntervalSince(started) >= 59 { self.mediaBusy = false }
+        }
+        tab.fetchMedia(chat: j.chat, count: j.count) { [weak self, weak tab] r in
+            guard let self = self, let tab = tab else { return }
+            guard r.hasPrefix("["), let d = r.data(using: .utf8),
+                  let list = (try? JSONSerialization.jsonObject(with: d)) as? [[String: String]], !list.isEmpty else { self.mediaBusy = false; return }
+            self.call("bridge_media", ["channel": self.channel(tab), "chat": j.chat, "items": list]) { [weak self] _, _ in self?.mediaBusy = false }
         }
     }
 
@@ -683,7 +784,8 @@ final class InboxBridge {
         if tickN % 2 == 0 { scanTabs() }
         if tickN % 15 == 3 { scanAvatars() }
         flush()
-        guard !busy else { return }
+        if tickN % 2 == 1 { nextMedia() }
+        guard !busy, !mediaBusy else { return }
         busy = true
         call("bridge_outbox", nil) { [weak self] j, _ in
             guard let self = self else { return }
@@ -975,6 +1077,16 @@ final class ServiceTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         webView.callAsyncJavaScript(inboxSendJS, arguments: ["name": chat, "text": text], in: nil, in: .page) { r in
             switch r {
             case .success(let v): done(v as? String ?? "ok")
+            case .failure(let e): done(Lz("Ошибка страницы: ") + e.localizedDescription)
+            }
+        }
+    }
+
+    // Забрать последние фото и голосовые из чата для «TEM»
+    func fetchMedia(chat: String, count: Int, done: @escaping (String) -> Void) {
+        webView.callAsyncJavaScript(inboxMediaJS, arguments: ["name": chat, "count": count], in: nil, in: .page) { r in
+            switch r {
+            case .success(let v): done(v as? String ?? "")
             case .failure(let e): done(Lz("Ошибка страницы: ") + e.localizedDescription)
             }
         }
