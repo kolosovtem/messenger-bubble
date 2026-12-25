@@ -2413,7 +2413,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, UN
         if panel.isVisible && panel.isKeyWindow && currentTab === tab { return }
         let id = tab.service.id
         if !pendingPeeks.contains(id) { pendingPeeks.append(id) }
-        // Окно открыто или кнопка спрятана: иконка появится позже
+        // Кнопка спрятана: выезжает с иконкой и через несколько секунд прячется снова
+        if bubbleTucked && !panel.isVisible && !genieRunning {
+            untuckBubble(animated: true)
+            scheduleTuck(delay: 8)
+            return
+        }
+        // Окно открыто или кнопку тащат: иконка появится позже
         if panel.isVisible || genieRunning || bubbleTucked || !bubbleAtHome { return }
         let size: CGFloat = max(44, bubbleSize * 0.8)
         if let p = peeks[id] {
